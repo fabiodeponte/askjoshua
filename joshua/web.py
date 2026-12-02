@@ -3608,7 +3608,7 @@ _C = dict(
     checkbox_background_color="#02060d", checkbox_border_color="#5d8ea6", checkbox_background_color_selected="#ffb347", checkbox_border_color_selected="#ffb347",
     slider_color="#ffb347", table_even_background_fill="#050a14", table_odd_background_fill="#081222",
 )
-THEME = gr.themes.Base(primary_hue="cyan", neutral_hue="slate", font=gr.themes.GoogleFont("Share Tech Mono"), font_mono=gr.themes.GoogleFont("IBM Plex Mono"), radius_size="sm").set(**_C, **{k + "_dark": v for k, v in _C.items() if k + "_dark" in inspect.signature(gr.themes.Base.set).parameters})
+THEME = gr.themes.Base(primary_hue="cyan", neutral_hue="slate", font=gr.themes.Font("Share Tech Mono"), font_mono=gr.themes.Font("IBM Plex Mono"), radius_size="sm").set(**_C, **{k + "_dark": v for k, v in _C.items() if k + "_dark" in inspect.signature(gr.themes.Base.set).parameters})
 
 # ---------- Joshua API: lets other programs on this computer (or your network) talk to Joshua ----------
 # It speaks the OpenAI chat format that most apps and libraries understand, but every request runs the full
@@ -5453,4 +5453,11 @@ if remote_setting():
 # Gradio records every event (our once-a-second timers too) in a "run history" kept in the browser, rewriting it
 # each time: with long chats this blocked the page for most of every second. Joshua doesn't need it.
 LAUNCH_EXTRA = {"run_history": False} if "run_history" in inspect.signature(gr.Blocks.launch).parameters else {}
-demo.launch(**LAUNCH_EXTRA, inbrowser=not (SERVICE or os.environ.get("JOSHUA_NO_OPEN")), favicon_path=str(ICON), allowed_paths=[str(ROOT), str(ICON), str(pathlib.Path.home())], css=CSS, theme=THEME, head=APP_HEAD + ICON_HEAD + "<link href='https://fonts.googleapis.com/css2?family=VT323&family=Figtree:ital,wght@0,400;0,500;0,600;1,400&family=Newsreader:opsz,wght@6..72,500&family=Share+Tech+Mono&family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;600&display=swap' rel='stylesheet'>")
+FONTS = (pathlib.Path(__file__).parent / "fonts").resolve()
+# The fonts come with Joshua (from Google Fonts, under the Open Font License): read from the web, a page without internet waited for them and stayed blank
+FONT_HEAD = "<style>" + "".join(f"@font-face {{font-family: '{family}'; src: url('/gradio_api/file={FONTS / file}') format('woff2'); font-weight: {weight}; font-style: {style}; font-display: swap}}"
+                                for family, file, weight, style in [("VT323", "VT323.woff2", "400", "normal"), ("Share Tech Mono", "ShareTechMono.woff2", "400", "normal"),
+                                                                    ("Figtree", "Figtree.woff2", "300 900", "normal"), ("Figtree", "Figtree-Italic.woff2", "300 900", "italic"),
+                                                                    ("Newsreader", "Newsreader.woff2", "200 800", "normal"), ("IBM Plex Mono", "IBMPlexMono-Regular.woff2", "400", "normal"),
+                                                                    ("IBM Plex Mono", "IBMPlexMono-SemiBold.woff2", "600", "normal"), ("IBM Plex Sans", "IBMPlexSans.woff2", "100 700", "normal")]) + "</style>"
+demo.launch(**LAUNCH_EXTRA, inbrowser=not (SERVICE or os.environ.get("JOSHUA_NO_OPEN")), favicon_path=str(ICON), allowed_paths=[str(ROOT), str(ICON), str(FONTS), str(pathlib.Path.home())], css=CSS, theme=THEME, head=APP_HEAD + ICON_HEAD + FONT_HEAD)
