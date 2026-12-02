@@ -988,15 +988,6 @@ def team_menu(team=(), n=5):
     return [gr.Dropdown(choices=choices, value=v if v in values else "", visible=k < n) for k, v in enumerate(team)]
 
 
-GENERAL_STARTERS = [  # the General desk's starter cards: everyday things a first-time user may not think of asking
-    {"icon": "📄", "title": t("Summarise a file"), "prompt": t("Summarise the attached file in five short points: ")},
-    {"icon": "💡", "title": t("Explain something simply"), "prompt": t("Explain this simply, as you would to a curious friend: ")},
-    {"icon": "✉️", "title": t("Draft an email"), "prompt": t("Write a short, polite email to ")},
-    {"icon": "🔎", "title": t("Check a fact on the web"), "prompt": t("Check on the web whether this is true, and tell me your sources: ")},
-    {"icon": "🧭", "title": t("Plan something"), "prompt": t("Help me plan ")},
-]
-
-
 def starters_html(desk_id):
     """The empty chat's starter cards for a desk: each one puts a ready prompt in the message box."""
     if desk_id == "falken":  # WOPR's terminal: each game is a line you can click
@@ -1004,7 +995,7 @@ def starters_html(desk_id):
                         for k, g in enumerate(falken.GAMES, 1))
         return ("<div class='wopr'>GREETINGS PROFESSOR FALKEN.<br><br>SHALL WE PLAY A GAME?<br><br>HOW ABOUT:<br><br>" + items
                 + "<br>PLEASE ENTER YOUR SELECTION:<span class='wcur'>_</span></div>")
-    d = desks.get(desk_id) if desk_id else {"starters": GENERAL_STARTERS}
+    d = desks.get(desk_id) if desk_id else None  # General: just the greeting and the message box, no ready prompts
     if not d:
         return ""
     cards = "".join("<button class='starter' data-prompt='" + html.escape(desks.text(s["prompt"], i18n.LANG), quote=True) + "'" + (" data-goal='1'" if s.get("goal") else "") + "><span class='sicon'>" + s.get("icon", "")
