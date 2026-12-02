@@ -30,7 +30,7 @@ if [ -n "${DRY_RUN:-}" ]; then
   echo "DRY_RUN: built in $WORK/out, nothing uploaded."; ls "$WORK/out"; exit 0
 fi
 
-echo "4/5 Uploading to $SERVER…"
+echo "4/5 Uploading to ${SERVER}…"
 scp -q "$WORK/release.tar.gz" "$SERVER:/tmp/askjoshua-release.tar.gz"
 ssh "$SERVER" "cd '$WEBROOT' && tar xzf /tmp/askjoshua-release.tar.gz && rm -f /tmp/askjoshua-release.tar.gz && echo \"    the server now says: \$(cat version.txt)\""
 
