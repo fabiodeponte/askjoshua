@@ -66,6 +66,9 @@ def build(conv_root, model_choices, write):
                 past = gr.Dropdown([], label=t("Podcast"), scale=4)
                 reopen = gr.Button("✎ " + t("Open its script"), size="sm", scale=0, min_width=170, interactive=False)  # until a podcast is chosen
             past_audio = gr.Audio(visible=False, show_label=False, type="filepath", interactive=False)
+            with gr.Row(equal_height=True):
+                past_save = gr.Button("⬇ " + t("Save to Downloads"), size="sm", scale=0, min_width=190, interactive=False)
+                past_saved = gr.HTML()
 
 
         with gr.Column(elem_classes="ftpane"):
@@ -124,6 +127,9 @@ def build(conv_root, model_choices, write):
                 makeb = gr.Button("🎙 " + t("Make the audio"), size="sm", scale=0, min_width=190, elem_classes="ftmain", variant="primary")
             progress = gr.HTML()
             result = gr.Audio(visible=False, label=t("Your podcast"), type="filepath", interactive=False)
+            with gr.Row(equal_height=True):
+                save_b = gr.Button("⬇ " + t("Save to Downloads"), size="sm", scale=0, min_width=190, visible=False)
+                saved = gr.HTML()
 
         with gr.Column(elem_classes="ftpane", elem_id="podmorevoices"):
             gr.Markdown("**" + t("More voices (optional)") + "** " + t("The voices installed on this computer, and more to add. They all work without internet once installed."))
@@ -156,6 +162,19 @@ def build(conv_root, model_choices, write):
     def play_past(name):
         return gr.Audio(value=str(home / name), visible=True) if name and (home / name).exists() else gr.Audio(visible=False)
 
+    def to_downloads(path):
+        """A copy of the podcast in your Downloads folder: works in every window Joshua opens in, unlike the player's own download."""
+        src = pathlib.Path(path or "")
+        if not src.is_file():
+            return "<div class='ftempty'>" + t("Choose a podcast first.") + "</div>"
+        folder = pathlib.Path.home() / "Downloads"
+        folder.mkdir(exist_ok=True)
+        dest, i = folder / src.name, 1
+        while dest.exists():  # never over a file that's already there
+            dest, i = folder / f"{src.stem}-{i}{src.suffix}", i + 1
+        shutil.copy(src, dest)
+        return "<div class='ftres'>" + t("Saved in Downloads as {name}", name=html.escape(dest.name)) + "</div>"
+
     def open_script(name):
         f = (home / (name or "")).with_suffix(".txt")
         return f.read_text(encoding="utf-8") if name and f.exists() else gr.skip()
@@ -180,6 +199,7 @@ def build(conv_root, model_choices, write):
             return gr.Audio(visible=False)
         out = home / ".samples" / "jingle.wav"
         out.parent.mkdir(exist_ok=True)
+        pc._need(("soundfile", "soundfile"))  # installed the first time it's needed
         import soundfile as sf
         sf.write(out, pc.jingle(choice, jingles), pc.RATE)
         return gr.Audio(value=str(out), visible=True)
@@ -210,12 +230,22 @@ def build(conv_root, model_choices, write):
             found = (agent.lang_for(re.sub(r"--- .* ---", "", sources)[:5000]) or "en")[:2]
             code = found if found in LANGUAGES else "en"
         ask = pc.prompt(sources, list(names_)[:int(n)], LANGUAGES[code], int(minutes_), title_ or "", notes_ or "")
-        got = ""
+        got, last = "", 0.0
         head = "<div class='ftres'>" + t("Writing, from: {sources}", sources=html.escape(", ".join(used))) + "</div>"
-        for piece in write(model_, ask):
-            got += piece
-            yield got, head, code
-        got = re.sub(r"<think>.*?</think>", "", got, flags=re.S).strip()
+        try:
+            for kind, piece in write(model_, ask):
+                if kind == "think":  # models that think first (many cloud ones): say so, or the page looks stuck
+                    if not got and time.time() - last > 1:
+                        last = time.time()
+                        yield gr.skip(), head + "<div class='ftres'>" + t("The model is thinking before it writes…") + "</div>", code
+                    continue
+                got += piece
+                yield got, head, code
+        except Exception as e:
+            yield (got or gr.skip()), "<div class='ftempty'>" + t("The model couldn't write the script: {error}", error=html.escape(str(e)[:300])) + "</div>", code
+            return
+        got = re.sub(r"<think>.*?</think>", "", got, flags=re.S)
+        got = (got.split("</think>", 1)[1] if "</think>" in got else got).strip()  # some (glm) write their reasoning first, ending it with </think>
         speakers = pc.speakers_in(got)
         unknown = [s for s in speakers if s not in [x.strip() for x in names_[:int(n)]]]
         yield got, "<div class='ftres'>" + t("Done: about {m} min. Edit it as you like, then make the audio.", m=max(1, round(len(got.split()) / 150))) + "</div>" + (
@@ -336,6 +366,10 @@ def build(conv_root, model_choices, write):
     past.change(play_past, past, past_audio, show_progress="hidden")
     past.change(lambda v: gr.Button(interactive=bool(v)), past, reopen, show_progress="hidden")
     reopen.click(open_script, past, script)
+    past.change(lambda v: (gr.Button(interactive=bool(v)), ""), past, [past_save, past_saved], show_progress="hidden")
+    past_save.click(lambda v: to_downloads(home / v if v else None), past, past_saved)
+    save_b.click(to_downloads, result, saved)
+    result.change(lambda v: (gr.Button(visible=bool(v)), ""), result, [save_b, saved], show_progress="hidden")
     add_jingle.upload(add_own, add_jingle, [intro, outro, brk, add_jingle])
     front.change(lambda f: gr.Slider(interactive=bool(f)), front, per_page, show_progress="hidden")  # Articles per site only means something for news front pages
     writeb.click(write_script, [texts, links, front, per_page, files, title, lang, minutes, count, model, notes, *names], [script, status, lang]).then(save, fields, None)

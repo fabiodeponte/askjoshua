@@ -1129,5 +1129,10 @@
  "Plan something": "计划某件事",
  "Help me plan ": "帮我计划",
  "One of Joshua's own desks: if you remove it, you can bring it back later": "Joshua 自带的工作台：删除后可以稍后恢复",
- "One of Joshua's own desks, changed by you: Restore the default brings back the original": "Joshua 自带的工作台，已被你修改：“恢复默认”可以恢复原样"
+ "One of Joshua's own desks, changed by you: Restore the default brings back the original": "Joshua 自带的工作台，已被你修改：“恢复默认”可以恢复原样",
+ "Save to Downloads": "保存到下载",
+ "Choose a podcast first.": "请先选择一个播客。",
+ "Saved in Downloads as {name}": "已保存到下载：{name}",
+ "The model is thinking before it writes…": "模型正在思考，然后开始撰写……",
+ "The model couldn't write the script: {error}": "模型无法撰写脚本：{error}"
 }

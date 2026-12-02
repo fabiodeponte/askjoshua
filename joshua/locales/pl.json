@@ -1129,5 +1129,10 @@
  "Plan something": "Zaplanuj coś",
  "Help me plan ": "Pomóż mi zaplanować ",
  "One of Joshua's own desks: if you remove it, you can bring it back later": "Jedno z biurek Joshui: jeśli je usuniesz, możesz je później przywrócić",
- "One of Joshua's own desks, changed by you: Restore the default brings back the original": "Jedno z biurek Joshui, zmienione przez ciebie: Przywróć oryginał przywraca pierwotną wersję"
+ "One of Joshua's own desks, changed by you: Restore the default brings back the original": "Jedno z biurek Joshui, zmienione przez ciebie: Przywróć oryginał przywraca pierwotną wersję",
+ "Save to Downloads": "Zapisz w Pobranych",
+ "Choose a podcast first.": "Najpierw wybierz podcast.",
+ "Saved in Downloads as {name}": "Zapisano w Pobranych jako {name}",
+ "The model is thinking before it writes…": "Model myśli, zanim zacznie pisać…",
+ "The model couldn't write the script: {error}": "Model nie zdołał napisać scenariusza: {error}"
 }

@@ -1358,7 +1358,10 @@ def podcast_write(model, prompt):
     """A podcast script, piece by piece, from the model chosen on the Podcast page."""
     m = resolve(model, False)
     for chunk in ollama.chat(m, messages=[{"role": "user", "content": prompt}], stream=True, options={"num_ctx": 32768, "temperature": 0.7}, **think_mode(m, False)):
-        yield chunk.message.content or ""
+        if chunk.message.thinking:  # cloud models that think aren't told not to: their thinking is announced, not written into the script
+            yield "think", chunk.message.thinking
+        if chunk.message.content:
+            yield "text", chunk.message.content
 
 
 def ask_json(model, prompt, schema):
