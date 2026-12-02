@@ -1144,6 +1144,12 @@ def pictures():
     return found
 
 
+def real_call(c):
+    """False for a tool call whose text arguments are only dots or empty, like web_search("..."): a placeholder some models write first."""
+    texts = [v for v in dict(c.function.arguments or {}).values() if isinstance(v, str)]
+    return not texts or any(re.search(r"\w", v) for v in texts)
+
+
 def agent_turn(msgs, shown, toolset, model, thinking, stop, called, limit=25):
     for step in range(limit):
         last = step == limit - 1  # the last step has no tools: the model must answer with what it has
@@ -1157,7 +1163,7 @@ def agent_turn(msgs, shown, toolset, model, thinking, stop, called, limit=25):
             raw += chunk.message.content or ""
             content, inline = split_think(raw)  # some models (glm) write their reasoning in the text, ending it with </think>
             thought = reasoned + ("\n\n" if reasoned and inline else "") + inline
-            calls += chunk.message.tool_calls or []
+            calls += [c for c in chunk.message.tool_calls or [] if real_call(c)]
             live = [{"role": "assistant", "content": thought, "metadata": {"title": "💭 " + t("Thinking"), "status": "done"}}] if thought else []
             live += [{"role": "assistant", "content": content}] if content else []
             yield shown + live
@@ -1282,7 +1288,7 @@ def research(text, msgs, model, language, region, box, publish):
         return None
     if not plan.get("search"):
         return None
-    queries = [q.strip() for q in plan.get("queries", []) if str(q).strip()][:3] or [text]
+    queries = [str(q).strip() for q in plan.get("queries", []) if re.search(r"\w", str(q))][:3] or [text]  # "..." isn't a query: some models (inkling) copy a placeholder
     box["content"] = t("Searching:") + " " + " · ".join(f"*{q}*" for q in queries)
     publish()
     with ThreadPoolExecutor(3) as ex:
