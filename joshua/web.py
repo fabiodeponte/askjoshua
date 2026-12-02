@@ -441,6 +441,74 @@ def local_catalog():
     return f"<div class='cloudstat'>{note}</div>", rank_table(rows, "", t("Download"))
 
 
+def _search_names(query):
+    """Models on ollama.com that match a search, in Ollama's order: its own library and those uploaded by users,
+    each with the abilities its card shows (tools, thinking, vision, cloud)."""
+    import requests
+    page = requests.get("https://ollama.com/search", params={"q": query}, timeout=20).text
+    found = {}
+    for card in re.split(r'(?=<a href="/(?:library/)?[\w.-]+(?:/[\w.-]+)?"\s+class)', page)[1:]:
+        path = re.match(r'<a href="/((?:library/)?[\w.-]+(?:/[\w.-]+)?)"', card)[1]
+        if "/" not in path:  # the site's own links: download, pricing, sign in…
+            continue
+        found.setdefault(path, set(re.findall(r">\s*(tools|thinking|vision|audio|embedding|cloud)\s*</span>", card)))
+    return list(found.items())[:24]
+
+
+def _search_tags(path):
+    """The versions of one model from its page on ollama.com: (name to download, size in GB, cloud only)."""
+    import requests
+    page = requests.get(f"https://ollama.com/{path}/tags", timeout=20).text
+    pull = path.removeprefix("library/")
+    found = {}
+    for m in re.finditer(r'href="/' + re.escape(path) + r':([\w.-]+)"(.{0,1500}?)(?=href="/' + re.escape(path) + r':|$)', page, re.S):
+        tag, info = m[1], m[2]
+        size = re.search(r"([\d.]+)\s*GB", info)
+        if found.get(pull + ":" + tag, (None,))[0] is None:  # a version can be linked more than once: keep the link that shows its size
+            found[pull + ":" + tag] = (float(size[1]) if size else None, "cloud" in tag)
+    return [(n, gb, cloud) for n, (gb, cloud) in found.items()][:8]
+
+
+def model_search(query):
+    """Everything ollama.com finds for a search, version by version, saying for each whether it can go on this computer:
+    it fits, it fits but slower (part runs in the computer's memory), too big, not enough disk, no tools, only in the cloud."""
+    query = (query or "").strip()
+    if not query:
+        return ""
+    try:
+        names = _search_names(query)
+        with ThreadPoolExecutor(8) as pool:
+            versions = list(pool.map(lambda nc: (nc, _try(_search_tags, nc[0])), names))
+    except Exception:
+        return "<div class='cloudstat'>" + t("Joshua couldn't reach ollama.com. Check your internet connection and try again.") + "</div>"
+    budget, free = memory_budget(), shutil.disk_usage(pathlib.Path.home()).free / 2**30
+    spill = budget + (agent.total_ram() * 0.6 if not agent.MAC and budget < agent.total_ram() else 0)  # on a PC, what doesn't fit the card can run in memory, slower
+    have = {m.model for m in _try(lambda: ollama.list().models)}
+    rows = []
+    for (path, abilities), tags in versions:
+        for name, gb, cloud in tags or [(path.removeprefix("library/"), None, "cloud" in abilities)]:
+            short = name.removesuffix(":latest")
+            if name in have or short in have:
+                note = "✓ " + t("installed")
+            elif cloud:
+                note = "<span class='mdim'>" + t("Only in the cloud: add it from Open models in the cloud.") + "</span>"
+            elif "tools" not in abilities:
+                note = "<span class='mdim'>" + t("Not installable: it can't use Joshua's tools.") + "</span>"
+            elif gb is None:
+                note = act_button("dl", name, t("Download")) + " <span class='mdim'>" + t("size unknown") + "</span>"
+            elif gb > free - 2:
+                note = "<span class='mdim'>" + t("Not installable: not enough free disk ({n} GB).", n=f"{free:.0f}") + "</span>"
+            elif gb * 1.2 + 2 <= budget:
+                note = act_button("dl", name, t("Download"))
+            elif gb * 1.2 + 2 <= spill:
+                note = act_button("dl", name, t("Download")) + " <span class='mdim'>" + t("slower: part of it runs in the computer's memory") + "</span>"
+            else:
+                note = "<span class='mdim'>" + t("Not installable: too big for this computer.") + "</span>"
+            rows.append((name, f"{gb:g} GB" if gb else "—", media("vision" in abilities, "audio" in abilities, "thinking" in abilities), ranking.local_score(name, gb or 0) if gb else None, note))
+    head = "<div class='cloudstat'>" + t("{n} versions found on ollama.com for “{q}”, in its order.", n=len(rows), q=html.escape(query)) + "</div>"
+    return head + rank_table(rows, t("Nothing found on ollama.com for “{q}”.", q=html.escape(query)), t("Download"))
+
+
 def menu_order():
     """The menu as the Models page shows it: your order, or (until you set one) the default model first."""
     items = models()
@@ -4225,6 +4293,11 @@ with gr.Blocks(title="Joshua", fill_width=True) as demo:
                 local_status = gr.HTML("")
                 local_list = gr.HTML("<div class='cloudstat'>" + t("Reading the list from ollama.com…") + "</div>")
                 local_upd = gr.Button(t("Update my models"), size="sm")
+                gr.HTML("<h3 class='msub2'>" + t("Search ollama.com") + "</h3>")
+                with gr.Row(equal_height=True):
+                    find_q = gr.Textbox(show_label=False, placeholder=t("A model's name, like olmo, minerva or inkling"), max_lines=1, scale=4, elem_id="msearch")
+                    find_go = gr.Button(t("Search"), size="sm", scale=0, min_width=110)
+                find_list = gr.HTML("")
             with gr.Column(elem_classes=["mzone", "mz2"], elem_id="mzcloud"):
                 gr.HTML("<div class='mzhead'><h2 class='msec'>" + t("Open-weight models · in the cloud") + "</h2><span class='mzscale'>" + t("ranked from best to worst") + "</span></div><div class='msub'>" + t("Open-weight models from many makers, run on Ollama's servers: much more capable than what fits a computer, paid with Ollama credit.") + "</div>")
                 gr.Markdown(CLOUD_HELP, elem_id="cloudhelp")  # first what goes to the cloud, then connecting, then the models
@@ -4469,8 +4542,11 @@ with gr.Blocks(title="Joshua", fill_width=True) as demo:
                       js="() => confirm(" + JS_TEXT(t("Make a new key? Programs using the old one will stop working until you give them the new one.")) + ")")
     mact_go.click(row_action, mact, [model, inst_status, local_status, cloud_status], js="() => window.joshuaAct || ''").then(
         menu_html, outputs=menu_list, show_progress="hidden").then(
-        lambda: (installed_html(), local_catalog()[1], cloud_catalog()[1]), outputs=[installed, local_list, cloud_list], show_progress="hidden")
+        lambda: (installed_html(), local_catalog()[1], cloud_catalog()[1]), outputs=[installed, local_list, cloud_list], show_progress="hidden").then(
+        lambda q: model_search(q) if (q or "").strip() else gr.skip(), find_q, find_list, show_progress="hidden")
     local_upd.click(local_update, outputs=local_status)
+    for e in (find_go.click, find_q.submit):
+        e(lambda q: "<div class='cloudstat'>" + t("Searching ollama.com…") + "</div>", find_q, find_list, show_progress="hidden").then(model_search, find_q, find_list, show_progress="hidden")
     demo.load(check_update, outputs=[updnote, updrow])
     # after an update Joshua restarts, which can take a minute on a slow computer: the page waits, then reloads by itself
     updbtn.click(lambda: gr.Button(visible=False), outputs=updbtn).then(do_update, outputs=updnote).then(None, js=WAIT_AND_RELOAD)

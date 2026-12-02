@@ -965,5 +965,18 @@
  "Your podcasts": "Vos podcasts",
  "The ones you made, newest first, with their scripts.": "Ceux que vous avez créés, du plus récent au plus ancien, avec leurs scripts.",
  "Open its script": "Ouvrir son script",
- "Web search": "Recherche sur le web"
+ "Web search": "Recherche sur le web",
+ "Joshua couldn't reach ollama.com. Check your internet connection and try again.": "Joshua n'a pas pu joindre ollama.com. Vérifiez votre connexion et réessayez.",
+ "Only in the cloud: add it from Open models in the cloud.": "Uniquement dans le cloud : ajoutez-le depuis Modèles ouverts dans le cloud.",
+ "Not installable: it can't use Joshua's tools.": "Non installable : il ne peut pas utiliser les outils de Joshua.",
+ "size unknown": "taille inconnue",
+ "Not installable: not enough free disk ({n} GB).": "Non installable : pas assez d'espace disque libre ({n} Go).",
+ "slower: part of it runs in the computer's memory": "plus lent : une partie tourne dans la mémoire de l'ordinateur",
+ "Not installable: too big for this computer.": "Non installable : trop grand pour cet ordinateur.",
+ "{n} versions found on ollama.com for “{q}”, in its order.": "{n} versions trouvées sur ollama.com pour « {q} », dans son ordre.",
+ "Nothing found on ollama.com for “{q}”.": "Rien trouvé sur ollama.com pour « {q} ».",
+ "Search ollama.com": "Rechercher sur ollama.com",
+ "A model's name, like olmo, minerva or inkling": "Le nom d'un modèle, comme olmo, minerva ou inkling",
+ "Search": "Rechercher",
+ "Searching ollama.com…": "Recherche sur ollama.com…"
 }

@@ -965,5 +965,18 @@
  "Your podcasts": "你的播客",
  "The ones you made, newest first, with their scripts.": "你做过的播客，按时间从新到旧，附带脚本。",
  "Open its script": "打开其脚本",
- "Web search": "网上搜索"
+ "Web search": "网上搜索",
+ "Joshua couldn't reach ollama.com. Check your internet connection and try again.": "Joshua 无法连接 ollama.com。请检查网络连接后重试。",
+ "Only in the cloud: add it from Open models in the cloud.": "仅在云端：请在“云端开放模型”中添加。",
+ "Not installable: it can't use Joshua's tools.": "无法安装：它不能使用 Joshua 的工具。",
+ "size unknown": "大小未知",
+ "Not installable: not enough free disk ({n} GB).": "无法安装：磁盘剩余空间不足（{n} GB）。",
+ "slower: part of it runs in the computer's memory": "较慢：部分在电脑内存中运行",
+ "Not installable: too big for this computer.": "无法安装：对这台电脑来说太大。",
+ "{n} versions found on ollama.com for “{q}”, in its order.": "在 ollama.com 上为“{q}”找到 {n} 个版本，按其顺序排列。",
+ "Nothing found on ollama.com for “{q}”.": "在 ollama.com 上未找到“{q}”。",
+ "Search ollama.com": "在 ollama.com 上搜索",
+ "A model's name, like olmo, minerva or inkling": "模型名称，例如 olmo、minerva 或 inkling",
+ "Search": "搜索",
+ "Searching ollama.com…": "正在 ollama.com 上搜索……"
 }
