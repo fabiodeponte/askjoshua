@@ -1277,5 +1277,9 @@
  "yes": "是",
  "partly": "部分",
  "no": "否",
- "unclear": "不明确"
+ "unclear": "不明确",
+ "Small picture": "图片过小",
+ "The file": "文件",
+ "Check by hand": "需手动核查",
+ "These need you: a sign-in, or they refuse automated browsers. Upload the file yourself:": "这些需要你亲自操作：需要登录，或拒绝自动化浏览器。请自行上传文件："
 }

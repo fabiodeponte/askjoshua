@@ -19,9 +19,9 @@ TOUCHED = ["I don't know", "No, it's as I found it", "Yes: brightened, saturated
 ORIGINAL = ["I don't know", "The original (from who filmed or took it)", "A copy (repost, screenshot, forward)"]
 COLOURS = {"fake": "#c0392b", "real": "#2e7d4f", "edit": "#b7791f", "info": "#5b6470", "error": "#8a8f98"}
 SIGNS = {"fake": "▲", "real": "●", "edit": "◆", "info": "·", "error": "×"}
-STEPS = [("provenance", "Where it comes from"), ("admitted", "AI admitted?"), ("record", "The account's track record"), ("edits", "Ordinary adjustments"),
+STEPS = [("prepare", "The file"), ("provenance", "Where it comes from"), ("admitted", "AI admitted?"), ("record", "The account's track record"), ("edits", "Ordinary adjustments"),
          ("forensics", "Forensics"), ("faces", "Faces, one by one"), ("look", "What the vision model sees"), ("questions", "The five questions"),
-         ("audio", "What is said"), ("world", "Does the world agree?"), ("online", "Online checkers")]
+         ("audio", "What is said"), ("world", "Does the world agree?"), ("online", "Online checkers"), ("byhand", "Check by hand")]
 
 
 def _img(path, inline):
@@ -66,8 +66,12 @@ def report(case, inline=False):
         for f in group:
             c = COLOURS.get(f["weight"], "#5b6470")
             pics = "".join(_img(p, inline) for p in f.get("images", []))
+            body = html.escape(f["text"]).replace("\n", "<br>")
+            if f["step"] == "byhand":
+                body = html.escape(t("These need you: a sign-in, or they refuse automated browsers. Upload the file yourself:")) + f" <code>{html.escape(f['data']['file'])}</code><ul>" + "".join(
+                    f"<li><a href='{html.escape(u)}' target='_blank'>{html.escape(n)}</a></li>" for n, u in f["data"]["links"].items()) + "</ul>"
             out.append(f"<div class='vffind' style='border-left-color:{c}'><b style='color:{c}'>{SIGNS.get(f['weight'], '·')} {html.escape(t(f['title']))}</b> "
-                       f"{html.escape(f['text'])}" + (f"<div class='vfpics'>{pics}</div>" if pics else "") + "</div>")
+                       f"{body}" + (f"<div class='vfpics'>{pics}</div>" if pics else "") + "</div>")
     out.append(f"<p class='vflegend'>▲ {t('points to AI or manipulation')} · ● {t('points to authenticity')} · ◆ {t('ordinary adjustments')} · {t('No tool is proof on its own: the verdict weighs them together.')}</p></div>")
     return "\n".join(out)
 
@@ -177,6 +181,13 @@ def build(root, vision_models, make_llm, search):
 
     def check(link_, file_, claim_, where_, original_, doubt_, touched_, people_, model_, tr_, allow_, services_):
         sources = [x.strip() for x in (link_ or "").splitlines() if x.strip()] + list(file_ or [])
+        expanded = []
+        for x in sources:  # a post with an album becomes one item per picture or video
+            try:
+                expanded += v.expand(x) if re.match(r"https?://", str(x)) else [(x, {})]
+            except Exception:
+                expanded.append((x, {}))
+        sources, pages = [x for x, _ in expanded], [p for _, p in expanded]
         if not sources:
             yield "<p>" + t("Paste a link or choose a file first.") + "</p>", gr.update(), gr.update(), ""
             return
@@ -199,7 +210,9 @@ def build(root, vision_models, make_llm, search):
                 sub.mkdir(parents=True, exist_ok=True)
                 tag = f"{n}/{len(sources)} · " if many else ""
                 try:
-                    done["cases"].append(v.run({**answers, "source": src}, sub, llm, search, lambda s, x: q.put((s, tag + t(x)))))
+                    first = done["cases"][0] if done["cases"] and pages[n - 1] and pages[n - 1] == pages[0] else None
+                    shared = [f for f in first["findings"] if f["step"] == "record" or f["title"] in ("Did the event happen?", "Already fact-checked", "Other angles of the same event", "Internet Archive")] if first else None
+                    done["cases"].append(v.run({**answers, "source": src, "page": pages[n - 1], "shared": shared}, sub, llm, search, lambda s, x: q.put((s, tag + t(x)))))
                 except Exception as e:
                     done.setdefault("failed", []).append(f"{src}: {e}")
             if many and len(done["cases"]) > 1:

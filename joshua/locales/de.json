@@ -1277,5 +1277,9 @@
  "yes": "ja",
  "partly": "teilweise",
  "no": "nein",
- "unclear": "unklar"
+ "unclear": "unklar",
+ "Small picture": "Kleines Bild",
+ "The file": "Die Datei",
+ "Check by hand": "Von Hand prüfen",
+ "These need you: a sign-in, or they refuse automated browsers. Upload the file yourself:": "Diese brauchen dich: eine Anmeldung, oder sie lehnen automatisierte Browser ab. Lade die Datei selbst hoch:"
 }

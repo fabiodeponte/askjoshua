@@ -35,6 +35,22 @@ def finding(step, title, text, weight="info", images=None, data=None):
 
 # ---------- 1. prepare ----------
 
+def expand(source):
+    """One link can hold several pictures and videos (a Telegram album). Returns [(address, what the post says)].
+    Telegram's public embed page gives every item at full size, where the link preview gives only a small thumbnail."""
+    src = str(source).strip()
+    m = re.match(r"https?://t\.me/(?:s/)?([\w_]+)/(\d+)", src)
+    if not m:
+        return [(src, {})]
+    raw = urllib.request.urlopen(urllib.request.Request(f"https://t.me/{m[1]}/{m[2]}?embed=1&mode=tme", headers=UA), timeout=30).read().decode("utf-8", "replace")
+    items = re.findall(r"tgme_widget_message_photo_wrap[^>]*background-image:url\('([^']+)'\)", raw) + re.findall(r'<video[^>]+src="([^"]+)"', raw)
+    text = re.search(r'tgme_widget_message_text[^>]*>(.*?)</div>', raw, re.S)
+    when = re.search(r'<time[^>]+datetime="([^"]+)"', raw)
+    page = {"url": src, "site": "Telegram", "account": m[1], "account_url": f"https://t.me/s/{m[1]}",
+            "caption": html.unescape(re.sub(r"<[^>]+>", " ", text[1]))[:2000] if text else "", "posted": when[1][:10].replace("-", "") if when else None}
+    return [(html.unescape(u), page) for u in dict.fromkeys(items)] or [(src, {})]
+
+
 def acquire(source, folder):
     """The content into the case folder: a file you gave, or from a link (yt-dlp for social and video sites,
     a direct download for an image, otherwise the page's main picture or video). Also what the page says about it."""
@@ -457,14 +473,16 @@ LOOK_PROMPT = """You are a fact-checker examining {what}. Look closely and repor
 {claim}"""
 
 
-def look(llm, images, what, claim=""):
+def look(llm, images, what, claim="", small=False):
     """The vision model's own examination of the picture (or of a video's keyframes)."""
     got = llm.json(LOOK_PROMPT.format(what=what, claim=f"The content is said to show: {claim}. Note anything that contradicts that." if claim else ""), LOOK, images)
     clear = [a for a in got.get("anomalies", []) if a.get("how_sure") == "clear"]
     possible = [a for a in got.get("anomalies", []) if a.get("how_sure") != "clear"]
     txt = ("Clear anomalies: " + "; ".join(f"{a['what']}" + (f" ({a['where']})" if a.get("where") else "") for a in clear) + ". " if clear else "No clear anomaly. ") + \
           ("Possible ones: " + "; ".join(a["what"] for a in possible) + ". " if possible else "")
-    findings = [finding("look", "Visual inconsistencies", txt, "fake" if clear else "info", data=got)]
+    if small and clear:
+        txt += "On a picture this small, these may be compression, not generation."
+    findings = [finding("look", "Visual inconsistencies", txt, "fake" if clear and not small else "info", data=got)]
     plain = lambda v: not v or re.match(r"^\s*(no|none|nothing|normal|fits|plausible|possible|yes, plausible)\b", v, re.I)
     for key, title in (("behaviour", "Do people behave as they would?"), ("too_perfect", "Too perfect an event?"), ("makes_sense", "Does anything not make sense?"),
                        ("point_of_view", "Is the point of view possible?")):
@@ -608,7 +626,7 @@ def world(llm, claim, parsed, seen, page, search):
                           "1) Did this event happen, according to reliable sources? 2) Has someone already fact-checked this content or this claim? Name sources.",
                           {"type": "object", "properties": {"event": {"type": "string", "enum": ["confirmed", "not found", "contradicted"]}, "already_checked": {"type": "string"}, "why": {"type": "string"}},
                            "required": ["event", "already_checked", "why"]})
-        out.append(finding("world", "Did the event happen?", judged.get("why", ""), {"confirmed": "info", "not found": "fake", "contradicted": "fake"}.get(judged.get("event"), "info"), data=judged))
+        out.append(finding("world", "Did the event happen?", judged.get("why", ""), {"confirmed": "real", "contradicted": "fake"}.get(judged.get("event"), "info"), data=judged))
         if judged.get("already_checked") and not re.match(r"^(no|none|not found|nessun)", judged["already_checked"].strip(), re.I):
             out.append(finding("world", "Already fact-checked", judged["already_checked"], "info"))
     if page.get("posted") and day:
@@ -663,28 +681,30 @@ def other_angles(llm, claim, parsed, images, search, folder):
                                                         "other_angles": {"type": "string", "enum": ["found", "only copies of this clip", "none found"]},
                                                         "same_scene": {"type": "string"}, "why": {"type": "string"}},
                        "required": ["public_event", "other_angles", "same_scene", "why"]}, list(images[:2]) + thumbs)
-    weight = "real" if judged.get("other_angles") == "found" else "fake" if judged.get("public_event") == "many witnesses expected" else "info"
+    weight = "real" if judged.get("other_angles") == "found" else "info"
     text = judged.get("why", "") + (f" Same scene: {judged['same_scene']}" if judged.get("same_scene") and not re.match(r"^\s*(no|none)", judged["same_scene"], re.I) else "")
-    if weight == "fake":
-        text += " A public event that nobody else filmed is a warning sign."
+    if judged.get("other_angles") != "found" and judged.get("public_event") == "many witnesses expected":
+        text += " Nothing found from other witnesses yet: worth searching further by hand (local media, the photographers named, agencies)."
     return [finding("world", "Other angles of the same event", text, weight, thumbs[:4], {"videos": found, **judged})]
 
 
 # ---------- 3, 4 and reverse search: the online checkers, through Joshua's own browser ----------
 
-ONLINE = {
-    "synthid": ("SynthID (Google and partners)", "https://synthid.com", ("image", "video")),
+ONLINE = {  # the ones Joshua can use by itself: no account needed
     "openai": ("OpenAI Verify", "https://openai.com/research/verify/", ("image",)),
     "tiktok": ("TikTok AI checker", "https://ai-generated-detect.tiktokv-row.com/", ("image", "video")),
-    "deepfake-o-meter": ("Deepfake-o-Meter", "https://zinc.cse.buffalo.edu/ubmdfl/deep-o-meter/", ("image", "video")),
-    "imagewhisperer": ("Image Whisperer", "https://imagewhisperer.org/", ("image",)),
-    "hive": ("Hive", "https://hivemoderation.com/ai-generated-content-detection", ("image", "video")),
     "tineye": ("TinEye", "https://tineye.com/", ("image",)),
     "bing": ("Bing visual search", "https://www.bing.com/visualsearch", ("image",)),
-    "yandex": ("Yandex images", "https://yandex.com/images/", ("image",)),
-    "lens": ("Google Lens", "https://lens.google.com/", ("image",)),
 }
-REVERSE = ("tineye", "bing", "yandex", "lens")
+BY_HAND = {  # these need you: a sign-in Joshua must not do, or a site that refuses automated browsers
+    "synthid": ("SynthID (Google and partners)", "https://synthid.com", "sign in with Google (Google refuses sign-ins from automated browsers)"),
+    "lens": ("Google Lens", "https://lens.google.com/", "Google blocks automated searches"),
+    "deepfake-o-meter": ("Deepfake-o-Meter", "https://zinc.cse.buffalo.edu/ubmdfl/deep-o-meter/", "free account needed"),
+    "imagewhisperer": ("Image Whisperer", "https://imagewhisperer.org/", "sign in with your email: 2 free checks a day"),
+    "hive": ("Hive", "https://hivemoderation.com/ai-generated-content-detection", "the free tool is behind their demo page or an account"),
+    "yandex": ("Yandex images", "https://yandex.com/images/", "often unreachable or with certificate errors from Europe"),
+}
+REVERSE = ("tineye", "bing")
 BLOCKED = re.compile(r"(sign in|log in|captcha|verify you are human|i'm not a robot|accedi|unusual traffic)", re.I)
 
 
@@ -714,11 +734,25 @@ def online(service, file, shot):
         else:
             inputs.first.set_input_files(str(file))
         tab.wait_for_timeout(25000)  # the checkers take a few seconds to answer
+        for label in ("Reject", "Reject all", "Reject non-essential", "Rifiuta", "Rifiuta tutto", "Decline"):  # cookie banners: the most private choice
+            b = tab.get_by_role("button", name=label, exact=True)
+            if b.count():
+                try:
+                    b.first.click(timeout=2000)
+                    tab.wait_for_timeout(800)
+                    break
+                except Exception:
+                    pass
         text = tab.evaluate("() => document.body ? document.body.innerText : ''")
         tab.screenshot(path=str(shot), full_page=False)
-        if BLOCKED.search(text) and not BLOCKED.search(before[:0]):
+        if re.search(r"something went wrong|try again later|an error occurred", text, re.I):
+            return "ERROR", text[:1500]
+        if BLOCKED.search(text) and not BLOCKED.search(before):  # a login or a CAPTCHA appeared after the upload
             return "BLOCKED", text[:3000]
-        return ("SAME" if text.strip() == before.strip() else "OK"), text[:6000]
+        status = "SAME" if text.strip() == before.strip() else "OK"
+        if status == "OK":
+            tab.close()  # done: only tabs that need you stay open
+        return status, text[:6000]
 
     got = browser._run(run)
     if isinstance(got, str):  # an error from the browser
@@ -730,6 +764,8 @@ def online_check(llm, service, file, folder):
     name, url, _ = ONLINE[service]
     shot = pathlib.Path(folder) / f"online-{service}.png"
     status, text = online(service, file, shot)
+    if isinstance(text, str) and status == "ERROR" and text.startswith("Timeout"):
+        status = "ERROR"
     if status == "BLOCKED":
         return finding("online", name, f"The site asks for a login or a CAPTCHA: the tab is open in Joshua's browser, finish the check there. ({url})", "info", [shot] if shot.exists() else [])
     if status in ("ERROR", "SAME"):
@@ -739,8 +775,10 @@ def online_check(llm, service, file, folder):
          "with a different place, date or story. If the page shows no results, say so.") if reverse else \
         ("This is the result page of an AI-content checker after uploading a file. What exactly does it say: was a watermark or AI signal detected, not detected, "
          "or is the result unclear? Quote its wording.")
-    got = llm.json(q + "\n\nPage text:\n" + text, {"type": "object", "properties": {"result": {"type": "string", "enum": ["ai_detected", "not_detected", "unclear", "matches_found", "no_matches"]},
-                                                                                     "summary": {"type": "string"}}, "required": ["result", "summary"]})
+    got = llm.json(q + ("\n\nThe first image is the picture being checked; the second is a screenshot of the result page: compare the result thumbnails with it, "
+                        "and say which results show the same picture or the same scene, with their sites." if reverse else "") + "\n\nPage text:\n" + text, {"type": "object", "properties": {"result": {"type": "string", "enum": ["ai_detected", "not_detected", "unclear", "matches_found", "no_matches"]},
+                                                                                     "summary": {"type": "string"}}, "required": ["result", "summary"]},
+                   [file, shot] if reverse and shot.exists() else None)
     weight = {"ai_detected": "fake"}.get(got.get("result"), "info")
     if reverse and re.search(r"(different|other|older|earlier|20[01]\d)", got.get("summary", ""), re.I):
         weight = "fake"
@@ -773,7 +811,12 @@ Rules:
 - Say "fully generated" or "partly manipulated" with high confidence only on one of these grounds, and name it in the summary:
   1) a watermark or Content Credentials say AI; 2) AI is admitted (by the author, the caption or a platform label); 3) the account has a track record of AI;
   4) it simply couldn't have happened (the place, the season, the physics, the event contradict it); 5) an overwhelming assessment: many independent findings agree.
-  Without one of these grounds, use medium or low confidence, or "undetermined".
+  Without one of these grounds, say "undetermined": never "fully generated" or "partly manipulated" on the vision model's impressions alone
+  (hands, fingers, textures), which are unreliable, above all on small or compressed pictures.
+- Say the claim is "false" only with a concrete contradiction: the place, the season or the weather don't match, the picture appeared earlier
+  elsewhere with another story, or the account admits it. An event not found online, or no other angles found, is not a contradiction.
+- If the post credits photographers or an agency, or the picture appears in news outlets (reverse search), that supports authenticity:
+  in to_do, suggest checking the photographer's or agency's own archive (AP, Reuters, Getty, AFP).
 - A watermark or Content Credentials saying AI is strong evidence. A missing watermark proves nothing.
 - One detector alone counts little; detectors that agree count more. Detectors are fooled by cropping and resizing.
 - If detectors say AI but forensics find no local anomaly and there are signs of global adjustments (brightness, saturation, enhancement),
@@ -814,6 +857,7 @@ def run(answers, folder, llm, search, progress=lambda step, text: None):
 
     progress("prepare", "Getting the content")
     media, page = acquire(answers["source"], folder)
+    page = {**page, **{k: v for k, v in (answers.get("page") or {}).items() if v}}  # what the post said, when the item came from an album
     case["media"], case["page"], case["kind"] = str(media), page, kind(media)
     case["sha256"] = hashlib.sha256(media.read_bytes()).hexdigest()
     what = "a photo" if case["kind"] == "image" else "a video (keyframes shown in order)"
@@ -824,11 +868,22 @@ def run(answers, folder, llm, search, progress=lambda step, text: None):
         images = [p for _, p in frames]
         case["frames"] = [str(p) for p in images]
 
+    if case["kind"] == "image":
+        from PIL import Image
+        w, h = Image.open(media).size
+        case["size"] = [w, h]
+        if min(w, h) < 500:
+            add(finding("prepare", "Small picture", f"Only {w}×{h} pixels: probably a thumbnail or a heavily compressed copy. Fine details (hands, text, edges) "
+                        "can't be judged reliably at this size, and detectors often err on small copies. Look for a bigger version before concluding.", "info"))
+
     progress("provenance", "Content Credentials and metadata")
     add(safe("provenance", c2pa_check, media))
     add(safe("provenance", metadata_check, media, page))
     add(admitted(page))
-    if page.get("account"):
+    shared = answers.get("shared")  # findings about the post, the account and the event, from the album's first item
+    if shared:
+        add([dict(f, text="(" + "same as item 1" + ") " + f["text"]) for f in shared])
+    elif page.get("account"):
         progress("record", "The account's history")
         add(safe("record", track_record, page, search))
 
@@ -848,7 +903,7 @@ def run(answers, folder, llm, search, progress=lambda step, text: None):
     progress("look", "What the vision model sees, and the five questions")
     seen = {}
     try:
-        got, seen = look(llm, images[:6], what, answers.get("claim", ""))
+        got, seen = look(llm, images[:6], what, answers.get("claim", ""), small=min(case.get("size") or [9999]) < 500)
         add(got)
     except Exception as e:
         add(finding("look", "Visual inconsistencies", f"The vision model couldn't look: {e}. Choose a model that can see images.", "error"))
@@ -869,15 +924,15 @@ def run(answers, folder, llm, search, progress=lambda step, text: None):
     case["claim"] = parsed if isinstance(parsed, dict) and "step" not in parsed else {}
     if claim.strip() or page.get("url"):
         progress("world", "The place, the season, the weather, the event")
-        got = safe("world", world, llm, claim, case["claim"], seen, page, search)
+        got = safe("world", world, llm, claim, {**case["claim"], "event": ""} if shared else case["claim"], seen, page, search)
         add(got)
 
-    if claim.strip():
+    if claim.strip() and not shared:
         progress("world", "Other videos and photos of the same event")
         add(safe("world", other_angles, llm, claim, case["claim"], images, search, folder))
 
     if answers.get("upload"):
-        chosen = [s for s in answers.get("services", []) if case["kind"] in ONLINE[s][2] or s in ONLINE]
+        chosen = [s for s in answers.get("services", []) if s in ONLINE]
         top = images[0] if case["kind"] == "video" else media
         for s in chosen:
             name, url, kinds = ONLINE[s]
@@ -897,6 +952,10 @@ def run(answers, folder, llm, search, progress=lambda step, text: None):
                              if g.get("weight") != "fake" else " The result held."))
                 g["weight"] = "edit" if g.get("weight") != "fake" else "fake"
                 add(g)
+
+    add(finding("byhand", "Check by hand", "These need you (a sign-in, or they refuse automated browsers). Upload the file yourself: " + str(media) + "\n"
+                + "\n".join(f"{n}: {u} ({why})" for n, u, why in BY_HAND.values() if case["kind"] == "image" or n not in ("Google Lens", "Yandex images")),
+                data={"links": {n: u for n, u, _ in BY_HAND.values()}, "file": str(media)}))
 
     progress("verdict", "Weighing it all")
     doubt = answers.get("doubt", "")
