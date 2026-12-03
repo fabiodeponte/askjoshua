@@ -205,7 +205,8 @@ def read_file(name: str) -> str:
         if len(text.strip()) < 20 * len(pages):  # scanned: pages that are pictures, with no text inside
             import ocr
             if not ocr.available():
-                return (text + "\n\n" if text.strip() else "") + "[This PDF is scanned: its pages are pictures, and this computer has no text recognition to read them.]"
+                return (text + "\n\n" if text.strip() else "") + ("[This PDF is scanned: its pages are pictures, and this computer has no text recognition (Tesseract) to read them. "
+                                                                  "Tell the user, and that running Joshua's installer again offers to add it.]")
             pages = ocr.pdf_text(p, pages)
             full = "\n\n".join(f"— {i + 1} —\n{t}" for i, t in enumerate(pages))
             out = p.with_name(p.stem + ".text.txt")  # the whole text, kept next to the PDF

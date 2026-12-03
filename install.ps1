@@ -280,17 +280,17 @@ Remove-Item $pkg -ErrorAction SilentlyContinue
 if ($LASTEXITCODE -ne 0) { Die "Couldn't install Joshua's Python packages." }
 Ok ("Joshua " + (Get-Content (Join-Path $App "VERSION")) + " installed in $App")
 
-Step "Text recognition (to read scanned PDFs)"
+Step "Text recognition (to read scanned documents)"
 $TessExe = @((Join-Path $env:ProgramFiles "Tesseract-OCR\tesseract.exe"), (Join-Path $env:LOCALAPPDATA "Programs\Tesseract-OCR\tesseract.exe")) | Where-Object { Test-Path $_ } | Select-Object -First 1
-if ($TessExe) { Ok "Tesseract is installed" }
+if ($TessExe) { Ok "Text recognition (Tesseract) is installed: Joshua can read scanned documents" }
 elseif (Get-Command winget -ErrorAction SilentlyContinue) {
-    Dim "Tesseract lets Joshua read scanned PDFs: pages that are pictures, with no text inside."
-    if (Ask "Install Tesseract now? (Windows may ask for permission)" $true) {
+    Dim "Text recognition (Tesseract, about 60 MB) lets Joshua read scanned documents: PDFs made from a scanner, a photocopy or a fax, whose pages are pictures with no text inside. Without it, Joshua can open those files but can't read what's written in them. Everything else works the same. You can add it later by running this installer again."
+    if (Ask "Install text recognition for scanned documents? (Windows may ask for permission)" $true) {
         & winget install -e --id UB-Mannheim.TesseractOCR --accept-source-agreements --accept-package-agreements --silent
         $TessExe = @((Join-Path $env:ProgramFiles "Tesseract-OCR\tesseract.exe"), (Join-Path $env:LOCALAPPDATA "Programs\Tesseract-OCR\tesseract.exe")) | Where-Object { Test-Path $_ } | Select-Object -First 1
-        if ($TessExe) { Ok "Tesseract installed" } else { Warn "Tesseract didn't install: scanned PDFs can't be read" }
-    }
-} else { Warn "Without Tesseract (github.com/UB-Mannheim/tesseract), Joshua can't read scanned PDFs." }
+        if ($TessExe) { Ok "Text recognition installed: Joshua can read scanned documents" } else { Warn "Text recognition didn't install: Joshua won't be able to read scanned documents" }
+    } else { Warn "No text recognition: Joshua won't be able to read scanned documents (run this installer again to add it)" }
+} else { Warn "No text recognition: Joshua won't be able to read scanned documents. To add it, install Tesseract from github.com/UB-Mannheim/tesseract" }
 if ($TessExe) {  # its languages, in Joshua's own folder: no permission needed
     $Tessdata = Join-Path $HomeDir "tessdata"
     New-Item -ItemType Directory -Force -Path $Tessdata | Out-Null
@@ -298,7 +298,7 @@ if ($TessExe) {  # its languages, in Joshua's own folder: no permission needed
         $f = Join-Path $Tessdata "$l.traineddata"
         if (-not (Test-Path $f)) { try { Invoke-WebRequest -Uri "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/$l.traineddata" -OutFile $f -UseBasicParsing } catch { Remove-Item $f -ErrorAction SilentlyContinue } }
     }
-    Ok ("text recognition: " + (Get-ChildItem $Tessdata -Filter *.traineddata).Count + " languages")
+    Ok ("Text recognition reads " + (Get-ChildItem $Tessdata -Filter *.traineddata).Count + " languages (English, Italian, French, German, Polish, Spanish, Portuguese, Chinese)")
 }
 
 # ---------- 4. models ----------
