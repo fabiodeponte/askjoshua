@@ -6,7 +6,7 @@ import copy, hashlib, html, inspect, json, os, pathlib, platform, re, secrets, s
 from concurrent.futures import ThreadPoolExecutor, wait
 from itertools import zip_longest
 import gradio as gr, ollama
-import agent, apple, browser, hfcache, desks, podcast_ui, skills, factcheck, falken, monitor, providers, ranking, reader, remote, scratch, teams, tune_ui
+import agent, apple, browser, hfcache, desks, podcast_ui, skills, verify_ui, factcheck, falken, monitor, providers, ranking, reader, remote, scratch, teams, tune_ui
 from i18n import t, LANG, LANGS
 import i18n
 tr = t  # the same, for functions where t is a scheduled task
@@ -1406,6 +1406,21 @@ def podcast_write(model, prompt):
             yield "think", chunk.message.thinking
         if chunk.message.content:
             yield "text", chunk.message.content
+
+
+class Looker:
+    """For the Verify page: a model that answers in JSON and can look at pictures."""
+    def __init__(self, model):
+        self.model = resolve(model, False)
+
+    def json(self, prompt, schema, images=None):
+        msg = {"role": "user", "content": prompt, **({"images": [str(i) for i in images]} if images else {})}
+        r = ollama.chat(self.model, messages=[msg], format=schema, options={"temperature": 0, "num_ctx": 16384}, **think_mode(self.model, False))
+        return json.loads(split_think(r.message.content)[0])
+
+
+def vision_models():
+    return [c for c in models() if "vision" in caps(resolve(c[1], False))]
 
 
 def ask_json(model, prompt, schema):
@@ -4082,10 +4097,14 @@ def css_text(text):
 CSS = CSS.replace("@@WHAT_HELP@@", css_text(t("Hello. What would you like to do today?"))).replace("@@ASK_HINT@@", css_text(t("Everything you write here is stored only on this computer."))).replace("@@MODEL@@", css_text(t("Model:")))
 CSS += "\n" + "\n".join(re.sub(r"#tune(?=[\s.,{:])", "#podcast", line).replace("#tunetitle", "#podtitle") for line in CSS.splitlines() if re.search(r"#tune(title)?(?=[\s.,{:])", line) and line.count("{") == 1 and line.rstrip().endswith("}"))  # whole one-line rules only  # the Podcast page looks like the fine-tuning one
 CSS += "\n#skillspage .sktable {width: 100%; border-collapse: collapse; margin: 6px 0 14px} #skillspage .sktable td {padding: 7px 10px; border-bottom: 1px solid var(--border-color-primary); vertical-align: top} #skillspage .skoff {opacity: .5} #skbody textarea {font-family: 'IBM Plex Mono', monospace; font-size: .9rem}"
+CSS += "\n" + "\n".join(re.sub(r"#tune(?=[\s.,{:])", "#verifypage", line).replace("#tunetitle", "#vftitle") for line in CSS.splitlines() if re.search(r"#tune(title)?(?=[\s.,{:])", line) and line.count("{") == 1 and line.rstrip().endswith("}"))
+CSS += "\n" + verify_ui.REPORT_CSS.replace("body {", "#verifypage .vfreport {").replace("\n.", "\n#verifypage .").replace("\nh4", "\n#verifypage h4")
+CSS += "\n#verifypage .vfsteps li.done {opacity: .6} #verifypage .vfsteps li.now {font-weight: 600} #verifypage .vfempty {opacity: .6} #verifypage .vfreport {margin: 0; max-width: none; padding: 0; color: inherit}"
+CSS += "\nbody:not(#a):not(#b):not(#c):not(#d):not(#e) #verifypage .podfile button {height: auto !important; min-height: 96px !important; width: 100% !important; white-space: normal !important}"
 CSS += "\n#podcast .podline {flex: 1} #podcast .podvoices {opacity: .8; margin: 4px 0 8px} #podscript textarea {font-family: 'IBM Plex Mono', monospace; font-size: .92rem; line-height: 1.55}"
 CSS += "\nbody:not(#a):not(#b):not(#c):not(#d):not(#e) #podcast .podfile button {height: auto !important; min-height: 96px !important; width: 100% !important; white-space: normal !important}"  # the drop area is a button: not the small size of the page's buttons
-CSS += "\n" + "\n".join(line.replace("#modelspage", pid) for pid in ("#mempage", "#setpage", "#binpage", "#teampage", "#readpage", "#podcast", "#skillspage") for line in CSS.splitlines() if "#modelspage" in line and line.count("{") == 1)
-CSS += "\n" + "\n".join(line.replace("#tunebtn", b) for b in ("#membtn", "#setbtn", "#binbtn", "#teambtn", "#readbtn", "#newmodelbtn", "#podbtn", "#skillsbtn") for line in CSS.splitlines() if "#tunebtn" in line and line.count("{") == 1)  # Memory and Settings look like Teach
+CSS += "\n" + "\n".join(line.replace("#modelspage", pid) for pid in ("#mempage", "#setpage", "#binpage", "#teampage", "#readpage", "#podcast", "#skillspage", "#verifypage") for line in CSS.splitlines() if "#modelspage" in line and line.count("{") == 1)
+CSS += "\n" + "\n".join(line.replace("#tunebtn", b) for b in ("#membtn", "#setbtn", "#binbtn", "#teambtn", "#readbtn", "#newmodelbtn", "#podbtn", "#skillsbtn", "#vfbtn") for line in CSS.splitlines() if "#tunebtn" in line and line.count("{") == 1)  # Memory and Settings look like Teach
 CSS += "\n#modelspage .mz0, #setpage .mz0 {background: color-mix(in srgb, var(--ink) 4%, var(--bg)) !important}"
 CSS += """
 /* ---------- getting around: one ☰ in the top-left corner on every page, a Back to chat that stays in view, the page links always on screen ---------- */
@@ -4114,9 +4133,9 @@ body.noside:not(.narrow) #chatbar {min-height: 52px !important}
 body:not(.narrow):not(#a):not(#b):not(#c):not(#d):not(#e) #deskpick {flex: 0 1 auto !important; max-width: 100% !important}
 body:not(.narrow):not(#a):not(#b):not(#c):not(#d):not(#e) #deskpick .wrap {flex-wrap: wrap !important; border-radius: 18px !important}  /* many desks: a second line, never cut off */
 /* help under a field: readable, not light blue */
-body:not(#a):not(#b):not(#c) :is(#schedpanel, #modelspage, #mempage, #setpage, #teampage, #tune, #podcast, #binpage, #readpage) .info-text {color: color-mix(in srgb, var(--ink) 68%, transparent) !important; font-size: .84rem !important; line-height: 1.35 !important}
+body:not(#a):not(#b):not(#c) :is(#schedpanel, #modelspage, #mempage, #setpage, #teampage, #tune, #podcast, #verifypage, #binpage, #readpage) .info-text {color: color-mix(in srgb, var(--ink) 68%, transparent) !important; font-size: .84rem !important; line-height: 1.35 !important}
 /* placeholders are examples: lighter and in italics, so they never look like something already filled in */
-body:not(#a):not(#b) :is(#schedpanel, #modelspage, #mempage, #setpage, #teampage, #tune, #podcast, #readpage) :is(input, textarea)::placeholder {opacity: .55 !important; font-style: italic}
+body:not(#a):not(#b) :is(#schedpanel, #modelspage, #mempage, #setpage, #teampage, #tune, #podcast, #verifypage, #readpage) :is(input, textarea)::placeholder {opacity: .55 !important; font-style: italic}
 /* a field the wizard is waiting for: red border, the reason in red under it */
 body:not(#a):not(#b):not(#c) .invalid :is(input, textarea) {border: 1.5px solid var(--red, #b3261e) !important}
 body:not(#a):not(#b):not(#c):not(#d):not(#e) .invalid :is(.info-text, [data-testid="block-info"], .info) {color: var(--red, #b3261e) !important; font-weight: 500}
@@ -4163,12 +4182,12 @@ body:not(#a):not(#b):not(#c):not(#d) .ftnewrow button {height: 42px !important; 
 #jtitle .jnew:hover {opacity: 1; background: color-mix(in srgb, var(--ink) 10%, var(--panel))}
 #jtitle .jname {font-weight: 600; font-size: .95rem; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis}
 body.noside:not(.narrow) #chatbar {padding-left: 0 !important}
-body.narrow:not(#a):not(#b) :is(#binpage, #podcast) {min-width: 0 !important; width: 100vw !important; max-width: 100vw !important; flex: 1 1 100% !important; padding: 8px 10px 6px !important; border-radius: 0 !important}
+body.narrow:not(#a):not(#b) :is(#binpage, #podcast, #verifypage) {min-width: 0 !important; width: 100vw !important; max-width: 100vw !important; flex: 1 1 100% !important; padding: 8px 10px 6px !important; border-radius: 0 !important}
 """
 # ---------- UX review of 28 November 2026: one set of rules, last, so it wins over the older ones above ----------
 # (the long :not(#…) chains only raise the priority of a rule; they match every page)
 X = "body:not(#x1):not(#x2):not(#x3):not(#x4):not(#x5):not(#x6)"
-PAGES_SEL = ":is(#modelspage, #setpage, #mempage, #schedpanel, #binpage, #readpage, #teampage, #podcast, #tune, #chatopts)"
+PAGES_SEL = ":is(#modelspage, #setpage, #mempage, #schedpanel, #binpage, #readpage, #teampage, #podcast, #verifypage, #tune, #chatopts)"
 CSS += ("""
 /* the side column: small headings over three groups; the chats get the room they need, with a scrollbar you can see */
 X .navheadwrap, X #chatsheadwrap {padding: 0 !important; margin: 0 !important; min-height: 0 !important; border: none !important; background: transparent !important; box-shadow: none !important}
@@ -4438,6 +4457,7 @@ with gr.Blocks(title="Joshua", fill_width=True) as demo:
                 team_btn = gr.Button("👥  " + t("Teams"), size="sm", elem_id="teambtn")
                 read_btn = gr.Button("🎧  " + t("Reader"), size="sm", elem_id="readbtn")
                 pod_btn = gr.Button("🎙  " + t("Podcast"), size="sm", elem_id="podbtn")
+                vf_btn = gr.Button("🔍  " + t("Verify"), size="sm", elem_id="vfbtn")  # is this photo or video real?
                 rd_pos = gr.Textbox("", elem_id="rdpos", show_label=False, container=False)  # hidden: where the browser reports your place in the book, from any page
                 gr.HTML("<div class='navhead'>" + t("Joshua") + "</div>", elem_classes="navheadwrap")
                 models_btn = gr.Button("🧩  " + t("Models"), size="sm", elem_id="modelsbtn")
@@ -4451,6 +4471,7 @@ with gr.Blocks(title="Joshua", fill_width=True) as demo:
                 newmodel = gr.Button("📚  " + t("Build a model from scratch"), size="sm", elem_id="newmodelbtn", elem_classes="navadv")
         tune_panel, tune_back, tune_res, tune_refresh, tune_mode, tune_title = tune_ui.build(ROOT, conv_choices)
         pod_panel, pod_back, (pod_open, pod_outs) = podcast_ui.build(ROOT, lambda: models(), podcast_write)
+        vf_panel, vf_back, (vf_open, vf_outs) = verify_ui.build(ROOT, vision_models, Looker, agent.web_search)
         RD_BAR = ("<div id='rdbar'><div id='rdtop'><button type='button' id='rdback' onclick=\"document.querySelector('#rdlib').click()\">← " + html.escape(t("Library")) + "</button><span id='rdname'></span></div>"
                   "<button id='rdprev' title='" + html.escape(t("Previous paragraph")) + "'><svg viewBox='0 0 256 256' fill='currentColor' aria-hidden='true'><path d='M208,47.88V208.12a16,16,0,0,1-24.43,13.43L64,146.77V216a8,8,0,0,1-16,0V40a8,8,0,0,1,16,0v69.23L183.57,34.45A15.95,15.95,0,0,1,208,47.88Z'/></svg></button>"
                             "<button id='rdplay' title='" + html.escape(t("Read aloud") + " / " + t("Pause")) + "'><svg viewBox='0 0 256 256' fill='currentColor' aria-hidden='true'><path d='M240,128a15.74,15.74,0,0,1-7.6,13.51L88.32,229.65a16,16,0,0,1-16.2.3A15.86,15.86,0,0,1,64,216.13V39.87a15.86,15.86,0,0,1,8.12-13.82,16,16,0,0,1,16.2.3L232.4,114.49A15.74,15.74,0,0,1,240,128Z'/></svg></button>"
@@ -4782,7 +4803,7 @@ with gr.Blocks(title="Joshua", fill_width=True) as demo:
     last_model, adding = gr.State(default_model()), gr.State(False)
 
     # One place decides what is on screen: the chat, or exactly one page. Every menu entry, Back button and chat in the list goes through show_page.
-    ALL_PAGES = [models_panel, sched_panel, tune_panel, mem_panel, set_panel, bin_panel, team_panel, read_panel, pod_panel, skills_panel]
+    ALL_PAGES = [models_panel, sched_panel, tune_panel, mem_panel, set_panel, bin_panel, team_panel, read_panel, pod_panel, skills_panel, vf_panel]
     VIEW = [chatcol, rightcol] + ALL_PAGES
 
     def show_page(panel=None):
@@ -4870,10 +4891,11 @@ with gr.Blocks(title="Joshua", fill_width=True) as demo:
                     js="(d) => (d && confirm(" + JS_TEXT(t("Remove this desk? Its chats stay, at no desk. One of Joshua's desks can be brought back later.")) + ")) ? d : null")
     dk_back.click(desk_editor_back, dk_hidden, [dk_pick, desk] + DK + [dk_hiddenrow, dk_hidden])
 
-    for btn, panel, back in [(mem_btn_open, mem_panel, mem_back), (set_btn, set_panel, set_back), (bin_btn, bin_panel, bin_back), (team_btn, team_panel, team_back), (read_btn, read_panel, read_back), (pod_btn, pod_panel, pod_back), (skills_btn, skills_panel, skills_back)]:
+    for btn, panel, back in [(mem_btn_open, mem_panel, mem_back), (set_btn, set_panel, set_back), (bin_btn, bin_panel, bin_back), (team_btn, team_panel, team_back), (read_btn, read_panel, read_back), (pod_btn, pod_panel, pod_back), (skills_btn, skills_panel, skills_back), (vf_btn, vf_panel, vf_back)]:
         btn.click(functools.partial(show_page, panel), outputs=VIEW, show_progress="hidden")
         back.click(show_page, outputs=VIEW, show_progress="hidden")
     pod_btn.click(pod_open, outputs=pod_outs, show_progress="hidden")
+    vf_btn.click(vf_open, outputs=vf_outs, show_progress="hidden")
     mem_btn_open.click(mem_view, mem_topic, [mem_topic, mem_text])
     skills_btn.click(lambda: (skills_html(), gr.Dropdown(choices=skill_choices())), outputs=[sk_list, sk_pick], show_progress="hidden")
     sk_pick.change(skill_open, sk_pick, [sk_name, sk_desc, sk_body, sk_on, sk_del, sk_status], show_progress="hidden")
@@ -5338,7 +5360,7 @@ with gr.Blocks(title="Joshua", fill_width=True) as demo:
           if (l && l.classList.contains('selected') && pageOpen()) { const b = document.querySelector('#tochatgo'); if (b) b.click(); }
           if (l || e.target.closest('#newchat, #panels button, button.backbtn')) clearToasts();
         }, true);
-        const PAGES = {modelspage: 'modelsbtn', schedpanel: 'schedbtn', mempage: 'membtn', setpage: 'setbtn', binpage: 'binbtn', teampage: 'teambtn', readpage: 'readbtn', podcast: 'podbtn', skillspage: 'skillsbtn'};
+        const PAGES = {modelspage: 'modelsbtn', schedpanel: 'schedbtn', mempage: 'membtn', setpage: 'setbtn', binpage: 'binbtn', teampage: 'teambtn', readpage: 'readbtn', podcast: 'podbtn', skillspage: 'skillsbtn', verifypage: 'vfbtn'};
         const mark = () => { let here = null;
           for (const [pg, bt] of Object.entries(PAGES)) { const p = document.getElementById(pg); if (p && p.offsetParent !== null) here = bt; }
           const tn = document.getElementById('tune'); if (tn && tn.offsetParent !== null) here = (document.querySelector('#tunetitle') || {}).textContent === """ + json.dumps(t("Build a model from scratch")) + """ ? 'newmodelbtn' : 'tunebtn';
