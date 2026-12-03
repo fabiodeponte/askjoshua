@@ -1263,5 +1263,19 @@
  "points to authenticity": "指向真实",
  "true": "属实",
  "undetermined": "无法确定",
- "…or a file": "…或一个文件"
+ "…or a file": "…或一个文件",
+ "One item or a group: links, files or both. A group about the same story is also checked as a whole: do the pieces agree with each other?": "单个或一组：链接、文件或两者皆可。关于同一事件的一组内容还会整体核查：各部分是否相互吻合？",
+ "One address per line: a post or a file. A link is better than a file: Joshua also reads the post, the account and the date.": "每行一个地址：帖子或文件。链接比文件更好：Joshua 还会读取帖子、账号和日期。",
+ "…or files": "…或文件",
+ "items": "项",
+ "Comparing the items with each other": "正在相互比对各项内容",
+ "The comparison failed": "比对失败",
+ "The items together": "整体比对",
+ "The same event?": "是同一事件吗？",
+ "Do they agree?": "是否一致？",
+ "Contradictions": "矛盾之处",
+ "yes": "是",
+ "partly": "部分",
+ "no": "否",
+ "unclear": "不明确"
 }

@@ -1263,5 +1263,19 @@
  "points to authenticity": "indica autenticità",
  "true": "vero",
  "undetermined": "non determinato",
- "…or a file": "…o un file"
+ "…or a file": "…o un file",
+ "One item or a group: links, files or both. A group about the same story is also checked as a whole: do the pieces agree with each other?": "Un elemento o un gruppo: link, file o entrambi. Un gruppo sulla stessa storia viene verificato anche nel suo insieme: i pezzi concordano tra loro?",
+ "One address per line: a post or a file. A link is better than a file: Joshua also reads the post, the account and the date.": "Un indirizzo per riga: un post o un file. Meglio un link che un file: Joshua legge anche il post, l'account e la data.",
+ "…or files": "…o dei file",
+ "items": "elementi",
+ "Comparing the items with each other": "Confronto gli elementi tra loro",
+ "The comparison failed": "Il confronto non è riuscito",
+ "The items together": "Gli elementi insieme",
+ "The same event?": "Lo stesso evento?",
+ "Do they agree?": "Concordano?",
+ "Contradictions": "Contraddizioni",
+ "yes": "sì",
+ "partly": "in parte",
+ "no": "no",
+ "unclear": "non chiaro"
 }

@@ -72,6 +72,38 @@ def report(case, inline=False):
     return "\n".join(out)
 
 
+def render(folder, inline=False):
+    """The report of a check: one item, or a group (the comparison first, then each item, folded)."""
+    folder = pathlib.Path(folder)
+    if (folder / "case.json").exists():
+        return report(json.loads((folder / "case.json").read_text(encoding="utf-8")), inline)
+    g = json.loads((folder / "group.json").read_text(encoding="utf-8"))
+    out = ["<div class='vfreport'>"]
+    gv = g.get("group") or {}
+    if gv:
+        out.append(f"<h4>{t('The items together')}</h4>")
+        if gv.get("same_event"):
+            out.append(f"<p><b>{t('The same event?')}</b> {html.escape(t(gv['same_event']))}. {html.escape(gv.get('relation', ''))}</p>")
+        for key, title in (("agree", "Do they agree?"), ("contradictions", "Contradictions")):
+            if gv.get(key):
+                out.append(f"<p><b>{t(title)}</b> {html.escape(gv[key])}</p>")
+        out.append(f"<p>{html.escape(gv.get('summary', ''))}</p>")
+        if gv.get("to_do"):
+            out.append(f"<p><b>{t('Still to do, by a person')}:</b></p><ul>" + "".join(f"<li>{html.escape(x)}</li>" for x in gv["to_do"]) + "</ul>")
+    for x in g.get("failed", []):
+        out.append(f"<p class='vffail'>× {html.escape(x)}</p>")
+    for n in g["items"]:
+        f = folder / n / "case.json"
+        if not f.exists():
+            continue
+        c = json.loads(f.read_text(encoding="utf-8"))
+        vd = c.get("verdict") or {}
+        name = (c.get("page") or {}).get("title") or pathlib.Path(c["answers"]["source"]).name
+        out.append(f"<details class='vfitem'><summary><b>{n}.</b> {html.escape(name[:80])} · {html.escape(t(vd.get('content', '')))} · {html.escape(t(vd.get('claim', '')))}</summary>"
+                   + report(c, inline) + "</details>")
+    return "\n".join(out) + "</div>"
+
+
 def build(root, vision_models, make_llm, search):
     """root: where Joshua keeps your data. vision_models(): the models that can see images. make_llm(model): an object with
     .json(prompt, schema, images). search(query): web results as text."""
@@ -79,11 +111,14 @@ def build(root, vision_models, make_llm, search):
     home.mkdir(parents=True, exist_ok=True)
 
     def cases():
-        found = sorted(home.glob("*/case.json"), reverse=True)
+        found = sorted([*home.glob("*/case.json"), *home.glob("*/group.json")], key=lambda f: f.parent.name, reverse=True)
         out = []
         for f in found[:50]:
             try:
                 c = json.loads(f.read_text(encoding="utf-8"))
+                if f.name == "group.json":
+                    out.append((f"{f.parent.name[:16].replace('_', ' ')} · {len(c['items'])} {t('items')} · {(c.get('claim') or '')[:40]}", f.parent.name))
+                    continue
                 vd = c.get("verdict") or {}
                 name = (c.get("page") or {}).get("title") or pathlib.Path(c["answers"]["source"]).name
                 out.append((f"{f.parent.name[:16].replace('_', ' ')} · {name[:50]} · {t(vd.get('content', '…'))}", f.parent.name))
@@ -105,9 +140,9 @@ def build(root, vision_models, make_llm, search):
             past_saved = gr.HTML()
 
         with gr.Column(elem_classes="ftpane"):
-            gr.Markdown("**1 · " + t("The content") + "** " + t("A link is better than a file: Joshua also reads the post, the account and the date."))
-            link = gr.Textbox(label=t("Link"), placeholder=t("The address of the post or of the file"))
-            upload = gr.File(label=t("…or a file"), file_types=["image", "video"], type="filepath", elem_classes="podfile")
+            gr.Markdown("**1 · " + t("The content") + "** " + t("One item or a group: links, files or both. A group about the same story is also checked as a whole: do the pieces agree with each other?"))
+            link = gr.Textbox(label=t("Links"), lines=2, placeholder=t("One address per line: a post or a file. A link is better than a file: Joshua also reads the post, the account and the date."))
+            upload = gr.File(label=t("…or files"), file_types=["image", "video"], file_count="multiple", type="filepath", elem_classes="podfile")
 
         with gr.Column(elem_classes="ftpane"):
             gr.Markdown("**2 · " + t("Tell Joshua about it") + "** " + t("Every answer narrows what to look for. Leave blank what you don't know."))
@@ -141,8 +176,8 @@ def build(root, vision_models, make_llm, search):
     allow.change(lambda a: gr.CheckboxGroup(visible=a), allow, services, show_progress="hidden")
 
     def check(link_, file_, claim_, where_, original_, doubt_, touched_, people_, model_, tr_, allow_, services_):
-        source = (link_ or "").strip() or file_
-        if not source:
+        sources = [x.strip() for x in (link_ or "").splitlines() if x.strip()] + list(file_ or [])
+        if not sources:
             yield "<p>" + t("Paste a link or choose a file first.") + "</p>", gr.update(), gr.update(), ""
             return
         if not model_:
@@ -151,16 +186,31 @@ def build(root, vision_models, make_llm, search):
         case_id = datetime.datetime.now().strftime("%Y-%m-%d_%H%M%S")
         folder = home / case_id
         folder.mkdir(parents=True, exist_ok=True)
-        answers = {"source": source, "claim": claim_ or "", "found_where": where_ or "", "original": original_ if original_ != ORIGINAL[0] else "",
+        answers = {"source": "", "claim": claim_ or "", "found_where": where_ or "", "original": original_ if original_ != ORIGINAL[0] else "",
                    "doubt": doubt_ if doubt_ != DOUBTS[0] else "", "touched": touched_ if touched_ != TOUCHED[0] else "", "people": people_ or "",
                    "transcribe": tr_, "upload": allow_, "services": services_ or [], "language": t("English")}
-        q, done = queue.Queue(), {}
+        q, done = queue.Queue(), {"cases": []}
+        many = len(sources) > 1
 
         def work():
-            try:
-                done["case"] = v.run(answers, folder, make_llm(model_), search, lambda s, x: q.put((s, x)))
-            except Exception as e:
-                done["error"] = str(e)
+            llm = make_llm(model_)
+            for n, src in enumerate(sources, 1):  # each item gets the full check, in its own folder
+                sub = folder / str(n) if many else folder
+                sub.mkdir(parents=True, exist_ok=True)
+                tag = f"{n}/{len(sources)} · " if many else ""
+                try:
+                    done["cases"].append(v.run({**answers, "source": src}, sub, llm, search, lambda s, x: q.put((s, tag + t(x)))))
+                except Exception as e:
+                    done.setdefault("failed", []).append(f"{src}: {e}")
+            if many and len(done["cases"]) > 1:
+                q.put(("group", t("Comparing the items with each other")))
+                try:
+                    done["group"] = v.group(llm, done["cases"], answers["claim"], answers["language"])
+                except Exception as e:
+                    done["group"] = {"summary": f"{t('The comparison failed')}: {e}"}
+            if many:
+                (folder / "group.json").write_text(json.dumps({"claim": answers["claim"], "items": [str(i) for i in range(1, len(sources) + 1)], "sources": [str(x) for x in sources],
+                                                                "group": done.get("group", {}), "failed": done.get("failed", [])}, ensure_ascii=False, indent=1), encoding="utf-8")
             q.put(None)
 
         threading.Thread(target=work, daemon=True).start()
@@ -171,11 +221,11 @@ def build(root, vision_models, make_llm, search):
                 break
             log.append(item[1])
             yield "<ol class='vfsteps'>" + "".join(f"<li class='{'now' if i == len(log) - 1 else 'done'}'>{html.escape(t(x))}</li>" for i, x in enumerate(log)) + "</ol>", gr.update(), gr.update(), ""
-        if "error" in done:
-            yield f"<p>{t('The check stopped')}: {html.escape(done['error'])}</p>", gr.update(), gr.update(), ""
+        if not done["cases"]:
+            yield f"<p>{t('The check stopped')}: {html.escape('; '.join(done.get('failed', [])))}</p>", gr.update(), gr.update(), ""
             return
-        page = report(done["case"])
-        (folder / "report.html").write_text("<!DOCTYPE html><meta charset='utf-8'><style>" + REPORT_CSS + "</style>" + report(done["case"], inline=True), encoding="utf-8")
+        page = render(folder)
+        (folder / "report.html").write_text("<!DOCTYPE html><meta charset='utf-8'><style>" + REPORT_CSS + "</style>" + render(folder, inline=True), encoding="utf-8")
         yield "", page, gr.Button(interactive=True), case_id
 
     go.click(check, [link, upload, claim, found_where, original, doubt, touched, people, model, transcribe, allow, services], [steps, result, save, current])
@@ -192,10 +242,10 @@ def build(root, vision_models, make_llm, search):
     save.click(to_downloads, current, saved, show_progress="hidden")
 
     def reopen(case_id):
-        f = home / (case_id or "") / "case.json"
-        if not case_id or not f.exists():
+        f = home / (case_id or "")
+        if not case_id or not ((f / "case.json").exists() or (f / "group.json").exists()):
             return gr.update(), gr.Button(interactive=False), ""
-        return report(json.loads(f.read_text(encoding="utf-8"))), gr.Button(interactive=(f.parent / "report.html").exists()), ""
+        return render(f), gr.Button(interactive=(f / "report.html").exists()), ""
 
     past.change(reopen, past, [result, past_save, past_saved], show_progress="hidden")
     past.change(lambda c: c, past, current, show_progress="hidden")
@@ -218,4 +268,7 @@ body {font-family: system-ui, sans-serif; max-width: 860px; margin: 24px auto; p
 .vfframes {display: flex; flex-wrap: wrap}
 .vflegend {font-size: .82rem; opacity: .75; margin-top: 18px}
 h4 {margin: 18px 0 4px}
+.vfitem {border: 1px solid #d0d4da; border-radius: 10px; padding: 8px 14px; margin: 8px 0}
+.vfitem > summary {cursor: pointer}
+.vffail {color: #8a8f98}
 """

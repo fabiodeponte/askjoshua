@@ -909,3 +909,33 @@ def run(answers, folder, llm, search, progress=lambda step, text: None):
     case["finished"] = datetime.datetime.now().isoformat(timespec="seconds")
     (folder / "case.json").write_text(json.dumps(case, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
     return case
+
+
+# ---------- a group of photos and videos, checked together ----------
+
+GROUP = {"type": "object", "properties": {
+    "same_event": {"type": "string", "enum": ["yes", "partly", "no", "unclear"]},
+    "relation": {"type": "string", "description": "copies of one another, independent angles of the same scene, or unrelated"},
+    "agree": {"type": "string", "description": "do place, time of day, weather, season, people and details agree across the items?"},
+    "contradictions": {"type": "string"},
+    "summary": {"type": "string"},
+    "to_do": {"type": "array", "items": {"type": "string"}}},
+    "required": ["same_event", "relation", "agree", "contradictions", "summary", "to_do"]}
+
+
+def group(llm, cases, claim, language):
+    """Several items about the same story: do they show the same event, from independent angles, and do they agree?
+    Independent pieces that agree support each other; one that contradicts the rest is the one to look at first."""
+    lines, pics = [], []
+    for n, c in enumerate(cases, 1):
+        vd = c.get("verdict") or {}
+        seen = next((f.get("data") or {} for f in c["findings"] if f["step"] == "look"), {})
+        lines.append(f"Item {n} ({c['kind']}, {pathlib.Path(c['media']).name}): content {vd.get('content')}, claim {vd.get('claim')}. {vd.get('summary', '')} "
+                     f"Place clues: {seen.get('place_clues', [])}; season: {seen.get('season_clues', [])}; time of day: {seen.get('time_of_day', '')}; text seen: {seen.get('text_seen', [])}")
+        first = (c.get("frames") or [c["media"]])[0]
+        if kind(first) == "image" and len(pics) < 8:
+            pics.append(first)
+    return llm.json(f"These {len(cases)} photos and videos were submitted together" + (f" as showing: {claim}" if claim else "") + ". The images are one per item, in order.\n"
+                    + "\n".join(lines) + "\n\nDo they show the same event? Are they copies of one another or independent angles of the same scene? Do place, time of day, "
+                    "weather, season, people and details agree across them? Which item contradicts the others? Independent angles that agree support the claim; "
+                    f"one item that contradicts the rest deserves the closest look. Write in {language}.", GROUP, pics)
