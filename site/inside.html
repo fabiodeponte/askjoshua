@@ -1,0 +1,331 @@
+<title>What Joshua installs · Joshua</title>
+<link rel="icon" href="img/logo.svg" type="image/svg+xml">
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Every model and tool Joshua uses, on Mac, Linux and Windows: what is already on your computer, what the installer adds, and what is downloaded the first time you use a feature.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=VT323&family=IBM+Plex+Sans:ital,wght@0,400;0,600;1,400&family=IBM+Plex+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one reading column of manifesto text, broken by full-width "screens" (terminal panels) that show the real thing. */
+:root {
+  --paper: #dfdbc3; --paper-hi: #e9e5cf; --panel: #d6d1b6; --ink: #3b2322; --dim: #75604f; --rust: #9c3b1c; --line: rgba(90, 60, 40, .38);
+  --screen: #e7e3cc; --screen-ink: #3b2322; --code: #9c3b1c; --ok: #3d7a4a; --glow: none; --brand: #3f8a49;
+  --display: "VT323", "Courier New", monospace; --body: "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif; --mono: "IBM Plex Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --paper: #000308; --paper-hi: #06101c; --panel: #050a14; --ink: #a6e6ff; --dim: #5d8ea6; --rust: #ffb347; --line: rgba(143, 233, 255, .35);
+  --screen: #02060d; --screen-ink: #a6e6ff; --code: #59f08a; --ok: #59f08a; --glow: 0 0 6px rgba(80, 200, 255, .45); --brand: #7fb86a; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --paper: #000308; --paper-hi: #06101c; --panel: #050a14; --ink: #a6e6ff; --dim: #5d8ea6; --rust: #ffb347; --line: rgba(143, 233, 255, .35);
+  --screen: #02060d; --screen-ink: #a6e6ff; --code: #59f08a; --ok: #59f08a; --glow: 0 0 6px rgba(80, 200, 255, .45); --brand: #7fb86a; color-scheme: dark }
+
+* { box-sizing: border-box }
+body { background: radial-gradient(ellipse at 50% 0%, var(--paper-hi) 0%, var(--paper) 70%) fixed; background-color: var(--paper); color: var(--ink);
+  font: 18px/1.6 var(--body); padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.wrap { max-width: 1060px; margin: 0 auto; display: flex; flex-direction: column; gap: 88px; padding-block: 28px 64px }
+.col { max-width: 680px }
+a { color: var(--rust) }
+a:focus-visible, button:focus-visible { outline: 2px solid var(--rust); outline-offset: 3px }
+h1, h2, h3 { font-family: var(--display); font-weight: 400; text-wrap: balance; margin: 0; letter-spacing: .04em; text-shadow: var(--glow) }
+h2 { font-size: clamp(2.4rem, 5vw, 3.4rem); line-height: 1; color: var(--rust); text-transform: uppercase }
+h3 { font-size: 1.75rem; line-height: 1.1; text-transform: uppercase }
+p { margin: 0 }
+.stack { display: flex; flex-direction: column; gap: 18px }
+.label { font: 600 .78rem/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--dim) }
+code, .mono { font-family: var(--mono); font-size: .88em }
+:not(pre) > code { color: var(--rust); background: var(--panel); border: 1px solid var(--line); padding: 1px 6px; border-radius: 3px }
+
+/* top bar */
+nav { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap }
+.brand { font: 5.4rem/1 var(--display); letter-spacing: .1em; color: var(--ink); text-decoration: none; text-shadow: var(--glow) }
+.brand::after { content: ""; display: inline-block; width: .55em; height: .95em; margin-left: 6px; vertical-align: -.13em; background: repeating-linear-gradient(to bottom, var(--brand) 0 2px, color-mix(in srgb, var(--brand) 55%, #b8f0a0) 2px 3px); box-shadow: 0 0 6px color-mix(in srgb, var(--brand) 45%, transparent); animation: slowblink 2.6s ease-in-out infinite }  /* a block cursor in two greens, like an old screen */
+nav ul { list-style: none; display: flex; gap: 16px; margin: 0; padding: 0; flex-wrap: wrap; font: 1.35rem var(--display); letter-spacing: .06em; text-transform: uppercase }
+nav ul { gap: 4px 10px; font-size: 1.25rem; margin-left: -22px; clip-path: inset(-10px -10px -10px 22px) }  /* a | before every item; the ones that begin a line fall in the hidden strip on the left */
+nav li::before { content: "|"; display: inline-block; width: 12px; margin-right: 10px; text-align: center; color: var(--dim); opacity: .5 }
+nav { flex-direction: column; align-items: flex-start; gap: 10px }  
+nav .langs { margin: 0 }
+nav { margin-bottom: -56px }
+nav a { color: var(--dim); text-decoration: none } nav a:hover { color: var(--rust) }
+@keyframes blink { 50% { opacity: 0 } }
+
+/* hero */
+.hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 48px; align-items: center }
+.hero h1 { font-size: clamp(3.4rem, 8.5vw, 6.4rem); line-height: .9; text-transform: uppercase; color: var(--ink) }
+.hero h1 em { font-style: normal; color: var(--rust) }
+.lede { font-size: 1.2rem; max-width: 34ch }
+.install { display: flex; align-items: stretch; border: 1px solid var(--rust); border-radius: 4px; background: var(--screen); overflow: hidden; max-width: 100% }
+.install code { flex: 1; min-width: 0; padding: 12px 14px; background: none; border: 0; color: var(--code); overflow-x: auto; white-space: nowrap; font-size: .82rem }
+.install button { border: 0; border-left: 1px solid var(--rust); background: transparent; color: var(--rust); font: 1.3rem var(--display); letter-spacing: .08em; padding: 0 16px; cursor: pointer; text-transform: uppercase }
+.install button:hover { background: color-mix(in srgb, var(--rust) 12%, transparent) }
+.fine { font: .8rem/1.5 var(--mono); color: var(--dim) }
+
+/* terminal "screens" */
+.screen { background: var(--screen); border: 1px solid var(--line); border-radius: 6px; box-shadow: var(--glow), inset 0 0 30px rgba(0, 0, 0, .08); overflow: hidden; min-width: 0 }
+.screen .bar { display: flex; gap: 6px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--line); font: .72rem var(--mono); color: var(--dim); letter-spacing: .1em; text-transform: uppercase }
+.screen .bar i { width: 14px; height: 4px; background: currentColor; display: inline-block; opacity: .7 }
+.screen .bar i:nth-child(1) { color: var(--ok) } .screen .bar i:nth-child(2) { color: var(--rust) }
+.screen pre { margin: 0; padding: 16px 18px; font: .82rem/1.55 var(--mono); color: var(--screen-ink); overflow-x: auto; white-space: pre }
+.screen pre b { color: var(--rust); font-weight: 600 } .screen pre .ok { color: var(--ok) } .screen pre .d { color: var(--dim) }
+.cursor { display: inline-block; width: .6em; height: 1.05em; background: var(--rust); vertical-align: -2px; animation: blink 1s steps(1) infinite }
+
+/* manifesto */
+.manifesto { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 40px }
+.manifesto .side h2 { font-size: clamp(2.4rem, 4vw, 2.9rem) }
+.manifesto .side { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 24px); align-self: start }
+.theses { display: flex; flex-direction: column; gap: 34px; max-width: 680px }
+.thesis h3 { color: var(--ink); margin-bottom: 8px }
+.thesis h3 span { color: var(--rust) }
+.limits { border-top: 1px dashed var(--line); padding-top: 22px; color: var(--dim) }
+.limits strong { color: var(--ink) }
+
+/* abilities */
+.grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line) }
+.grid > div { background: var(--paper); padding: 20px 20px 22px; display: flex; flex-direction: column; gap: 6px }
+.grid h3 { font-size: 1.45rem; color: var(--rust) }
+.grid p { font-size: .95rem; color: var(--ink) }
+
+/* tiers */
+.tiers { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; min-width: 460px }
+.tiers th, .tiers td { text-align: left; padding: 12px 14px; border-bottom: 1px dashed var(--line); vertical-align: top; font-size: .95rem }
+.tiers th { font: 600 .74rem var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--dim) }
+.tiers td:first-child { font: 1.7rem/1 var(--display); color: var(--rust); white-space: nowrap }
+.scroll { overflow-x: auto; min-width: 0 }
+
+/* steps (a real sequence) */
+.steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; counter-reset: s }
+.steps li { counter-increment: s; border-top: 3px solid var(--rust); padding-top: 12px; display: flex; flex-direction: column; gap: 6px; font-size: .93rem }
+.steps li::before { content: counter(s); font: 2.6rem/1 var(--display); color: var(--rust) }
+.steps strong { font: 1.45rem/1 var(--display); letter-spacing: .04em; text-transform: uppercase }
+.callout { border-left: 3px solid var(--rust); padding: 4px 0 4px 18px; font-size: 1.1rem }
+
+/* loop diagram */
+.loop { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; position: relative }
+.loop div { border: 1px solid var(--line); background: var(--screen); padding: 14px; border-radius: 4px; display: flex; flex-direction: column; gap: 4px; position: relative }
+.loop div:not(:last-child)::after { content: "→"; position: absolute; right: -14px; top: 50%; transform: translate(50%, -50%); color: var(--rust); font: 1.6rem var(--display) }
+.loop b { font: 1.4rem/1 var(--display); color: var(--rust); letter-spacing: .04em; font-weight: 400 }
+.loop span { font-size: .88rem }
+.back { font: .82rem var(--mono); color: var(--dim); border-top: 1px dashed var(--line); padding-top: 10px }
+
+.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 40px }
+footer { border-top: 1px dashed var(--line); padding-top: 22px; display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; font: .85rem var(--mono); color: var(--dim) }
+
+@media (max-width: 860px) {
+  .hero, .manifesto, .two { grid-template-columns: minmax(0, 1fr) }
+  .manifesto .side { position: static }
+  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .steps { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .loop { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .loop div:nth-child(2)::after { display: none }
+  .wrap { gap: 64px }
+  nav { margin-bottom: -32px }
+}
+@media (max-width: 520px) {
+  .grid, .steps, .loop { grid-template-columns: minmax(0, 1fr) }
+  .loop div::after { display: none }
+  nav ul { gap: 14px }
+}
+@keyframes slowblink { 0%, 100% { opacity: 1 } 50% { opacity: .15 } }
+@media (prefers-reduced-motion: reduce) { .cursor { animation: slowblink 2.6s ease-in-out infinite } }  /* a slow fade is not movement: it stays on even when the system asks for less motion */
+
+/* data map */
+.data { width: 100%; border-collapse: collapse; min-width: 720px; font-size: .93rem }
+.data th, .data td { text-align: left; padding: 12px 14px; border-bottom: 1px dashed var(--line); vertical-align: top }
+.data thead th { font: 600 .74rem var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--dim) }
+.data tbody th { font: 1.4rem/1.05 var(--display); color: var(--rust); font-weight: 400; letter-spacing: .03em; width: 17% }
+.data code { font-size: .8rem; word-break: break-all }
+.data .no { color: var(--ok) } .data .yes { color: var(--rust) }
+.trust { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px }
+.trust > div { border-top: 3px solid var(--rust); padding-top: 12px; display: flex; flex-direction: column; gap: 8px }
+.trust > div:first-child { border-top-color: var(--ok) }
+.trust h3 { font-size: 1.6rem }
+.howto { margin: 0; padding: 0; list-style: none; counter-reset: h; display: flex; flex-direction: column; gap: 10px }
+.howto li { counter-increment: h; display: grid; grid-template-columns: 2em minmax(0, 1fr) }
+.howto li::before { content: counter(h); color: var(--rust); font: 1.6rem/1.1 var(--display) }
+@media (max-width: 860px) { .trust { grid-template-columns: minmax(0, 1fr) } }
+
+/* api page */
+.doc { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 48px; align-items: start }
+.toc { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 24px); display: flex; flex-direction: column; gap: 6px; font: 1.25rem var(--display); letter-spacing: .04em; text-transform: uppercase }
+.toc a { color: var(--dim); text-decoration: none } .toc a:hover { color: var(--rust) }
+.docmain { display: flex; flex-direction: column; gap: 64px; min-width: 0 }
+.docmain section { display: flex; flex-direction: column; gap: 16px; min-width: 0 }
+.docmain p, .docmain li { max-width: 70ch }
+.docmain ol, .docmain ul { margin: 0; padding-left: 1.3em; display: flex; flex-direction: column; gap: 8px }
+.screen { position: relative }
+.copy { position: absolute; top: 4px; right: 6px; border: 1px solid var(--line); background: var(--screen); color: var(--dim); font: .72rem var(--mono); letter-spacing: .08em; text-transform: uppercase; padding: 3px 8px; border-radius: 3px; cursor: pointer }
+.copy:hover { color: var(--rust); border-color: var(--rust) }
+.ref { width: 100%; border-collapse: collapse; min-width: 520px; font-size: .93rem }
+.ref th, .ref td { text-align: left; padding: 10px 12px; border-bottom: 1px dashed var(--line); vertical-align: top }
+.ref thead th { font: 600 .74rem var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--dim) }
+.ref td:first-child { font-family: var(--mono); font-size: .85rem; color: var(--rust); white-space: nowrap }
+.note { border-left: 3px solid var(--rust); padding: 4px 0 4px 16px }
+.traces .wide { grid-column: 1 / -1 }
+.traces { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px } .traces pre { font-size: .74rem }
+@media (max-width: 860px) { .traces { grid-template-columns: minmax(0, 1fr) } }
+.merges code { margin-right: 6px; white-space: pre }
+h1.page { font-size: clamp(3rem, 7vw, 5rem); line-height: .95; text-transform: uppercase; color: var(--ink) }
+h1.page em { font-style: normal; color: var(--rust) }
+@media (max-width: 860px) { .doc { grid-template-columns: minmax(0, 1fr) } .toc { position: static; flex-direction: row; flex-wrap: wrap; gap: 14px } }
+
+/* small phones: long words in big headings must not push the page wider than the screen */
+@media (max-width: 380px) { h1 { font-size: 2.1rem !important } h1, h2, h3 { overflow-wrap: anywhere; hyphens: auto } }
+html { overflow-x: clip }  /* no sideways wobble on phones; tables keep their own scroll box */
+
+/* phones: the menu is one row you can swipe, in smaller type */
+@media (max-width: 640px) {
+  nav { flex-wrap: nowrap; flex-direction: column; align-items: flex-start; gap: 10px }
+  .brand { font-size: 3.4rem }
+  nav ul { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; gap: 18px; font-size: 1.05rem; padding-bottom: 6px; -webkit-overflow-scrolling: touch; scrollbar-width: none }
+  nav ul::-webkit-scrollbar { display: none }
+  nav ul { margin-left: 0; clip-path: none; gap: 10px }
+  nav li:first-child::before { display: none }
+  nav li { flex: none }
+}
+.brand { display: inline-block; white-space: nowrap; color: var(--brand); text-shadow: none }
+.brand .logo { width: 1.9em; height: 1.9em; vertical-align: -.26em; margin: -.35em -.62em 0 -.29em }
+</style>
+<div class="wrap">
+  <nav>
+    <a class="brand" href="./" aria-label="Joshua"><img src="img/logo.svg" alt="J" class="logo">OSHUA</a>
+    <ul>
+      <li><a href="./#why">Why local</a></li>
+      <li><a href="./#data">Your data</a></li>
+      <li><a href="features.html">Features</a></li>
+      <li><a href="install.html">Install</a></li>
+      <li><a href="api.html">API</a></li>
+      <li><a href="training.html">From zero</a></li>
+      <li><a href="inside.html" aria-current="page">What it installs</a></li>
+      <li><a href="manifesto.html">Manifesto</a></li>
+      <li><a href="about.html">About</a></li>
+      <li><a href="https://github.com/fabiodeponte/askjoshua">GitHub</a></li>
+    </ul>
+  </nav>
+
+  <header class="stack">
+    <span class="label">How it works · What Joshua installs</span>
+    <h1 class="page">What's inside<br><em>your Joshua</em></h1>
+    <p class="lede" style="max-width:62ch">Joshua is not one program: it puts together language models and tools, all running on your computer. This page lists every one of them: what it is for, how big it is, and whether it was already on your computer, comes with the installer, or is downloaded only the first time you use the feature that needs it.</p>
+  </header>
+
+  <div class="doc">
+    <aside class="toc" aria-label="On this page">
+      <a href="#when">Three moments</a>
+      <a href="#models">The models</a>
+      <a href="#systems">Mac, Linux, Windows</a>
+      <a href="#python">Python packages</a>
+      <a href="#where">Where it all goes</a>
+    </aside>
+
+    <div class="docmain">
+      <section id="when">
+        <h2>Three moments</h2>
+        <p>Everything Joshua uses arrives at one of three moments:</p>
+        <ol>
+          <li><strong>Already on your computer.</strong> Parts of the operating system that Joshua borrows: on a Mac, the text recognition behind Live Text, the voices, the sandbox for code and, on macOS 26, Apple Intelligence. Nothing is installed.</li>
+          <li><strong>With the installer.</strong> Ollama, which runs the language models; Python and Joshua itself; the language models you chose. The installer asks before each optional part (images, fine-tuning, text recognition, the sandbox on Linux) and says how much space it takes.</li>
+          <li><strong>The first time you use a feature.</strong> Some parts are large and only some people need them, so they come later: transcription, Joshua's own browser, the podcast voices. Joshua says what it is downloading, and the download happens once.</li>
+        </ol>
+        <p>Nothing on this list sends your data anywhere. The downloads come from where each project publishes its files: Ollama, Hugging Face, GitHub, the Python Package Index.</p>
+      </section>
+
+      <section id="models">
+        <h2>The models</h2>
+        <p>Besides the language models you chat with, Joshua uses smaller, specialised models, each for one job.</p>
+        <div class="scroll">
+          <table class="ref">
+            <thead><tr><th>Model</th><th>What it does</th><th>Size</th><th>When</th></tr></thead>
+            <tbody>
+              <tr><td>Language models</td><td>Chat, write, search, use tools. Qwen 3.5 or the models you add from the Models page, run by Ollama.</td><td>3–20 GB each</td><td>With the installer, then whenever you add one</td></tr>
+              <tr><td>Apple Intelligence</td><td>A small model built into macOS 26, offered as one more choice in the menu. Short chats, no tools.</td><td>Already there</td><td>Mac only, if Apple Intelligence is on</td></tr>
+              <tr><td>Whisper large-v3-turbo</td><td>Turns speech into text: interviews, press conferences, voice notes, the audio of a video. On a computer with little free memory, a smaller Whisper is used instead.</td><td>About 1.6 GB</td><td>The first time you transcribe</td></tr>
+              <tr><td>Text recognition</td><td>Reads scanned documents, whose pages are pictures with no text inside. On a Mac, Apple's own (the one behind Live Text); on Linux and Windows, Tesseract, with its languages.</td><td>Mac: already there. Others: a few tens of MB, plus 20 MB of languages</td><td>Mac: always. Others: the installer asks</td></tr>
+              <tr><td>Kokoro</td><td>Voices for podcasts: 54 natural voices in English, Italian, French, Spanish, Portuguese, Japanese, Chinese and Hindi.</td><td>About 205 MB</td><td>When you install it from the Podcast page</td></tr>
+              <tr><td>Piper</td><td>More podcast voices, one at a time, in many more languages, German and Polish among them.</td><td>20–60 MB a voice</td><td>When you install a voice from the Podcast page</td></tr>
+              <tr><td>FLUX.2 klein 4B</td><td>Draws pictures and edits photos. On a Mac a compressed version (4-bit); on Linux the full one, on an NVIDIA graphics card.</td><td>Mac about 7 GB; Linux about 20 GB with its tools</td><td>The installer asks. Not on Windows yet</td></tr>
+              <tr><td>Qwen3 4B Instruct</td><td>The starting point when you teach a model your style (fine-tuning).</td><td>About 2.5 GB (Mac) or 8 GB (Linux)</td><td>The installer asks. Not on Windows yet</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>Reading a chat's answers aloud uses no extra model: on a Mac it uses the voices of macOS, elsewhere those of the browser or the system.</p>
+      </section>
+
+      <section id="systems">
+        <h2>Mac, Linux, Windows</h2>
+        <p>The same feature can rely on different tools on each system. Where a cell says <em>built in</em>, nothing is installed.</p>
+        <div class="scroll">
+          <table class="ref">
+            <thead><tr><th>For</th><th>Mac</th><th>Linux</th><th>Windows</th></tr></thead>
+            <tbody>
+              <tr><td>Running the models</td><td>Ollama: installer</td><td>Ollama: installer</td><td>Ollama: installer</td></tr>
+              <tr><td>Joshua's window</td><td>Joshua.app, with the Mac's own web engine: built in</td><td>Chromium, Chrome, Brave or Edge if you have one; otherwise your browser</td><td>Edge (built in) or Chrome</td></tr>
+              <tr><td>Running code safely</td><td>The macOS sandbox: built in</td><td>bubblewrap: the installer asks</td><td>No sandbox yet: Joshua says so when it runs code</td></tr>
+              <tr><td>Transcription</td><td>Whisper through MLX, on the graphics chip: first use</td><td>Whisper through faster-whisper, on the processor: first use</td><td>Whisper through faster-whisper, on the processor: first use</td></tr>
+              <tr><td>Scanned documents</td><td>Apple's text recognition: built in</td><td>Tesseract: the installer asks</td><td>Tesseract: the installer asks</td></tr>
+              <tr><td>Reading aloud</td><td>macOS voices: built in</td><td>The browser's voices: built in</td><td>Windows voices: built in</td></tr>
+              <tr><td>Podcast voices</td><td>macOS voices: built in. Kokoro and Piper: from the Podcast page</td><td>Kokoro and Piper: from the Podcast page</td><td>Kokoro and Piper: from the Podcast page</td></tr>
+              <tr><td>Pictures</td><td>mflux: the installer asks</td><td>PyTorch and diffusers, with an NVIDIA card: the installer asks</td><td>Not yet</td></tr>
+              <tr><td>Teaching a model your style</td><td>MLX: the installer asks</td><td>PyTorch, with an NVIDIA card: the installer asks</td><td>Not yet</td></tr>
+              <tr><td>Building a model from scratch</td><td>MLX: with the fine-tuning tools</td><td>Not yet</td><td>Not yet</td></tr>
+              <tr><td>Joshua's own browser</td><td>Firefox, driven by Playwright: first use, about 90 MB</td><td>Firefox, driven by Playwright: first use, about 90 MB</td><td>Firefox, driven by Playwright: first use, about 90 MB</td></tr>
+              <tr><td>Joshua on your phone</td><td>Tailscale, if you install it: Joshua finds it and shows a QR code</td><td>Tailscale, if you install it: Joshua finds it and shows a QR code</td><td>Tailscale, if you install it: Joshua finds it and shows a QR code</td></tr>
+              <tr><td>Python</td><td>Python 3.12, installed by uv in Joshua's folder</td><td>Python 3.12, installed by uv in Joshua's folder</td><td>Python 3.12, installed by uv in Joshua's folder</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="note">Joshua's own browser is a separate Firefox, with none of your accounts or passwords in it. Joshua uses it only for sites that need clicking and typing, and asks you before it presses buttons that send or buy something.</p>
+      </section>
+
+      <section id="python">
+        <h2>Python packages</h2>
+        <p>Joshua is written in Python. Its packages go into its own Python, in its own folder, and never touch the rest of the computer. These come with every installation:</p>
+        <div class="scroll">
+          <table class="ref">
+            <thead><tr><th>Package</th><th>What for</th></tr></thead>
+            <tbody>
+              <tr><td>gradio</td><td>Joshua's interface</td></tr>
+              <tr><td>ollama</td><td>Talking to the language models</td></tr>
+              <tr><td>ddgs</td><td>Web searches (DuckDuckGo and other engines, no account)</td></tr>
+              <tr><td>trafilatura, lxml, requests</td><td>Reading web pages and keeping only the article</td></tr>
+              <tr><td>pypdf, python-docx, odfpy, fpdf2, markdown</td><td>Reading and writing PDF, Word and LibreOffice files</td></tr>
+              <tr><td>pandas</td><td>Tables and charts on Joshua's pages</td></tr>
+              <tr><td>langdetect</td><td>Recognising the language you write in</td></tr>
+              <tr><td>playwright</td><td>Driving Joshua's own browser</td></tr>
+              <tr><td>segno</td><td>The QR code that opens Joshua on your phone</td></tr>
+              <tr><td>chess</td><td>The games at the Prof Falken desk</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>When Joshua writes code to answer you, it can install more packages for it, in the same Python: it tells you which ones in the chat.</p>
+      </section>
+
+      <section id="where">
+        <h2>Where it all goes</h2>
+        <div class="scroll">
+          <table class="ref">
+            <thead><tr><th>Folder</th><th>What is in it</th></tr></thead>
+            <tbody>
+              <tr><td>AskJoshua/</td><td>Joshua, its Python, your chats, your memory, your skills and the languages for text recognition. Uninstalling Joshua deletes this folder.</td></tr>
+              <tr><td>~/.ollama/</td><td>The language models (on Windows, in your user folder). Uninstalling asks whether to delete Joshua's models too; Ollama itself stays.</td></tr>
+              <tr><td>~/.cache/huggingface/</td><td>Whisper and the picture model. Both appear on the Models page, under Other models, with their size and a Remove button.</td></tr>
+              <tr><td>ms-playwright</td><td>The Firefox of Joshua's own browser, in your user's cache folder.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>On the Models page, Joshua shows how much space each model takes, and frees it with one click.</p>
+      </section>
+    </div>
+  </div>
+
+  <footer>
+    <span>Ask Joshua · <a href="./">back to the home page</a></span>
+    <span>Joshua 2026.12.03.3.144 · Own your hardware. Own your data. Own your intelligence.</span>
+  </footer>
+</div>
+
+<script>
+document.querySelectorAll(".copy").forEach((b) => b.addEventListener("click", async () => {
+  const pre = b.parentElement.querySelector("pre");
+  try { await navigator.clipboard.writeText(pre.textContent); b.textContent = "Copied"; }
+  catch (e) { const r = document.createRange(); r.selectNodeContents(pre); const s = getSelection(); s.removeAllRanges(); s.addRange(r); b.textContent = "Selected"; }
+  setTimeout(() => (b.textContent = "Copy"), 1600);
+}));
+</script>
