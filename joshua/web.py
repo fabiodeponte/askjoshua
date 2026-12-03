@@ -11,6 +11,8 @@ from i18n import t, LANG, LANGS
 import i18n
 tr = t  # the same, for functions where t is a scheduled task
 from agent import FAST, MODEL, tools
+import osint  # the Verification desk: checks and services a model chooses from
+tools.update({f.__name__: f for f in osint.TOOLS})
 tools["use_skill"] = skills.use_skill  # your skills: notes on how to do a task, read when a request matches one
 
 # Every part of Joshua calls ollama.chat. Calls for Apple's model go to apple.chat instead,
@@ -779,6 +781,13 @@ def keys_status(provider):
     return gr.Dropdown(choices=[(n + (f" · {ranking.closed_score(n):g}" if ranking.closed_score(n) else ""), n) for n in names], value=names[0] if names else None, interactive=bool(names)), "<div class='cloudstat'>" + t("Key works: {n} models available, most capable first.", n=len(names)) + "</div>"
 
 
+def osint_keys_html():
+    """The verification services, each with ✓ when its key is saved, or where to get one."""
+    have = osint.keys()
+    return "<ul class='vklist'>" + "".join(f"<li>{'✓' if have.get(k) else '○'} {html.escape(n)}" + ("" if have.get(k) else f" · <a href='{u}' target='_blank' rel='noopener'>{t('get a key')}</a>")
+                                            + "</li>" for k, (n, u, _) in osint.SERVICES.items()) + "</ul><div class='cloudstat'>" + t("To remove a key, save the service with the box empty.") + "</div>"
+
+
 def keys_save(provider, key):
     if not key or not key.strip():
         return gr.skip(), "<div class='cloudstat'>" + t("Paste the key first.") + "</div>", gr.skip()
@@ -873,6 +882,7 @@ TOOL_GROUPS = {"web_search": ("🔎 " + t("Search the web"), ["web_search"]), "r
                "transcribe": ("🎙️ " + t("Transcribe audio and video (on this computer)"), ["transcribe"]),
                **({"generate_image": ("🎨 " + t("Generate images"), ["generate_image"]), "edit_image": ("🖌️ " + t("Edit your photos"), ["edit_image"])} if "edit_image" in tools else {}),
                "browser": ("🧭 " + t("Use websites in its own browser (Firefox)"), sorted(agent.BROWSER_TOOLS)),
+               "verification": ("🔍 " + t("Verify photos, videos and sources"), [f.__name__ for f in osint.TOOLS]),
                "memory": ("🧠 " + t("Remember and forget"), sorted(agent.MEMORY_TOOLS))}
 
 
@@ -1821,6 +1831,8 @@ def worker(job, cid, conv, model, thinking, goal, rounds, net, timeout, swarm=0,
     at_desk = desks.get(conv.get("opts", {}).get("desk"))
     if at_desk:  # a desk uses only its own tools: fewer tools, steadier small models
         off |= {n for g, (_, names) in TOOL_GROUPS.items() if g not in at_desk["tools"] for n in names}
+    if not at_desk or "verification" not in at_desk["tools"]:  # the verification tools only at the Verification desk: elsewhere they'd crowd the choice
+        off |= set(TOOL_GROUPS["verification"][1])
     if not skills.enabled():  # no skills on: no tool for them
         off.add("use_skill")
     base = {k: v for k, v in tools.items() if k not in off and (mem and not private or k not in agent.MEMORY_TOOLS) and not (offline and (k in ("web_search", "read_page") or k in agent.BROWSER_TOOLS))}
@@ -4101,6 +4113,7 @@ CSS += "\n" + "\n".join(re.sub(r"#tune(?=[\s.,{:])", "#verifypage", line).replac
 CSS += "\n" + verify_ui.REPORT_CSS.replace("body {", "#verifypage .vfreport {").replace("\n.", "\n#verifypage .").replace("\nh4", "\n#verifypage h4")
 CSS += "\n#verifypage .vfsteps li.done {opacity: .6} #verifypage .vfsteps li.now {font-weight: 600} #verifypage .vfempty {opacity: .6} #verifypage .vfreport {margin: 0; max-width: none; padding: 0; color: inherit}"
 CSS += "\nbody:not(#a):not(#b):not(#c):not(#d):not(#e) #verifypage .podfile button {height: auto !important; min-height: 96px !important; width: 100% !important; white-space: normal !important}"
+CSS += "\n.vklist {list-style: none; padding-left: 0; margin: 4px 0} .vklist li {margin: 3px 0} #vkrow {align-items: flex-end} #vkrow button {align-self: flex-end; max-height: 42px}"
 CSS += "\n#podcast .podline {flex: 1} #podcast .podvoices {opacity: .8; margin: 4px 0 8px} #podscript textarea {font-family: 'IBM Plex Mono', monospace; font-size: .92rem; line-height: 1.55}"
 CSS += "\nbody:not(#a):not(#b):not(#c):not(#d):not(#e) #podcast .podfile button {height: auto !important; min-height: 96px !important; width: 100% !important; white-space: normal !important}"  # the drop area is a button: not the small size of the page's buttons
 CSS += "\n" + "\n".join(line.replace("#modelspage", pid) for pid in ("#mempage", "#setpage", "#binpage", "#teampage", "#readpage", "#podcast", "#skillspage", "#verifypage") for line in CSS.splitlines() if "#modelspage" in line and line.count("{") == 1)
@@ -4471,7 +4484,7 @@ with gr.Blocks(title="Joshua", fill_width=True) as demo:
                 newmodel = gr.Button("📚  " + t("Build a model from scratch"), size="sm", elem_id="newmodelbtn", elem_classes="navadv")
         tune_panel, tune_back, tune_res, tune_refresh, tune_mode, tune_title = tune_ui.build(ROOT, conv_choices)
         pod_panel, pod_back, (pod_open, pod_outs) = podcast_ui.build(ROOT, lambda: models(), podcast_write)
-        vf_panel, vf_back, (vf_open, vf_outs) = verify_ui.build(ROOT, vision_models, Looker, agent.web_search)
+        vf_panel, vf_back, (vf_open, vf_outs), (vf_chat, vf_in) = verify_ui.build(ROOT, vision_models, Looker, agent.web_search)
         RD_BAR = ("<div id='rdbar'><div id='rdtop'><button type='button' id='rdback' onclick=\"document.querySelector('#rdlib').click()\">← " + html.escape(t("Library")) + "</button><span id='rdname'></span></div>"
                   "<button id='rdprev' title='" + html.escape(t("Previous paragraph")) + "'><svg viewBox='0 0 256 256' fill='currentColor' aria-hidden='true'><path d='M208,47.88V208.12a16,16,0,0,1-24.43,13.43L64,146.77V216a8,8,0,0,1-16,0V40a8,8,0,0,1,16,0v69.23L183.57,34.45A15.95,15.95,0,0,1,208,47.88Z'/></svg></button>"
                             "<button id='rdplay' title='" + html.escape(t("Read aloud") + " / " + t("Pause")) + "'><svg viewBox='0 0 256 256' fill='currentColor' aria-hidden='true'><path d='M240,128a15.74,15.74,0,0,1-7.6,13.51L88.32,229.65a16,16,0,0,1-16.2.3A15.86,15.86,0,0,1,64,216.13V39.87a15.86,15.86,0,0,1,8.12-13.82,16,16,0,0,1,16.2.3L232.4,114.49A15.74,15.74,0,0,1,240,128Z'/></svg></button>"
@@ -4604,7 +4617,7 @@ with gr.Blocks(title="Joshua", fill_width=True) as demo:
                 gr.HTML("<div id='schedtitle'>" + t("Settings") + "</div>")
                 set_back = gr.Button("← " + t("Back to chat"), size="sm", scale=0, min_width=160, elem_classes="backbtn")
             gr.HTML("<nav class='pagenav'><span class='pnlab'>" + t("On this page:") + "</span>" + "".join(f"<a href='#' onclick=\"document.getElementById('{z}').scrollIntoView({{behavior: 'smooth'}}); return false\">{html.escape(lab)}</a>"
-                                                       for z, lab in (("szlook", t("Appearance")), ("szvoice", t("Voice")), ("sztools", t("Tools")), ("szdesks", t("Desks")), ("szremote", t("Access from anywhere")), ("szcode", t("Running code")), ("szlog", t("Log")), ("szapi", "API"))) + "</nav>")
+                                                       for z, lab in (("szlook", t("Appearance")), ("szvoice", t("Voice")), ("sztools", t("Tools")), ("szverify", t("Verification services")), ("szdesks", t("Desks")), ("szremote", t("Access from anywhere")), ("szcode", t("Running code")), ("szlog", t("Log")), ("szapi", "API"))) + "</nav>")
             with gr.Column(elem_classes=["mzone", "mz0"], elem_id="szlook"):
                 gr.HTML("<h2 class='msec'>" + t("Appearance") + "</h2>")
                 screen = gr.Radio([(t("Paper"), "modern-paper"), (t("Paper night"), "modern-paper-night"), (t("Novel"), "novel"), (t("Black"), "black"), (t("Green"), "green"), (t("Amber"), "amber")], value="modern-paper", label=t("Theme"), elem_id="screen")
@@ -4620,6 +4633,13 @@ with gr.Blocks(title="Joshua", fill_width=True) as demo:
                 with gr.Row():
                     br_open = gr.Button("🧭 " + t("Open Joshua's browser"), size="sm", scale=0, min_width=240)
                     br_status = gr.HTML("")
+            with gr.Column(elem_classes=["mzone", "mz0"], elem_id="szverify"):
+                gr.HTML("<h2 class='msec'>" + t("Verification services") + "</h2><div class='msub'>" + t("Services the Verification desk can use when you add their key: AI and deepfake detectors, Google's reverse image search, sanctions, company registers, leak archives. Most are free for journalists. The keys stay in memory/osint-keys.json on this computer, readable only by you; Joshua never shows them again.") + "</div>")
+                vk_list = gr.HTML(osint_keys_html())
+                with gr.Row(equal_height=False, elem_id="vkrow"):
+                    vk_pick = gr.Dropdown([(n, k) for k, (n, _, _) in osint.SERVICES.items()], value="hive", label=t("Service"), scale=2)
+                    vk_key = gr.Textbox(label=t("Key"), type="password", scale=3, info=osint.SERVICES["hive"][2])
+                    vk_save = gr.Button(t("Save"), size="sm", scale=0, min_width=120)
             with gr.Column(elem_classes=["mzone", "mz0"], elem_id="szdesks"):
                 gr.HTML("<h2 class='msec'>" + t("Desks") + "</h2><div class='msub'>" + t("A desk is a ready-made setup for one kind of work: you choose it under the message box. Pick a desk to change its name, icon, instructions, tools and the prompts it suggests on an empty chat, or make a new one. Your changes are kept on this computer and updates never overwrite them.") + "</div>")
                 dk_pick = gr.Dropdown(choices=desk_editor_choices(), value=desk_editor_choices()[1][1] if len(desk_editor_choices()) > 1 else "", label=t("Desk"), elem_id="dkpick")
@@ -4968,6 +4988,8 @@ with gr.Blocks(title="Joshua", fill_width=True) as demo:
     connect.click(cloud_connect, outputs=cloud_status)
     k_provider.change(keys_status, k_provider, [k_pick, k_status])
     k_save.click(keys_save, [k_provider, k_key], [k_pick, k_status, k_key])
+    vk_pick.change(lambda k: gr.Textbox(info=osint.SERVICES[k][2], value=""), vk_pick, vk_key, show_progress="hidden")
+    vk_save.click(lambda k, key: (osint.set_key(k, key or ""), osint_keys_html(), "")[1:], [vk_pick, vk_key], [vk_list, vk_key], show_progress="hidden")
     k_add.click(keys_add, [k_provider, k_pick], [model, k_status]).then(lambda: (closed_html(), cloud_catalog()[1]), outputs=[closed_list, cloud_list], show_progress="hidden")
     mem_topic.input(mem_view, mem_topic, [mem_topic, mem_text])
     past_btn.click(learn_past, mem_topic, [past_status, mem_topic, mem_text])
@@ -4978,6 +5000,15 @@ with gr.Blocks(title="Joshua", fill_width=True) as demo:
     stop.click(stop_chat, cid, concurrency_limit=None)
     goal.change(lambda g: (gr.Column(visible=g), gr.MultimodalTextbox(placeholder=t("Describe a goal for Joshua to accomplish…") if g else t("Message Joshua, or drop files here…"))), goal, [goalpanel, box])
     new.click(new_chat, outputs=[chatbot, cid, convs, files, project, thinking, goal, swarm, offline, agents, *team, desk, starters])
+
+    def investigate(*answers):
+        """From the Verify page to a new chat at the Verification desk, with what you told the page already in the message box."""
+        text, attached = verify_ui.intake_message(*answers)
+        fresh = list(new_chat())
+        fresh[-2:] = ["verification", starters_html("verification")]
+        return (*show_page(), *fresh, gr.MultimodalTextbox(value={"text": text, "files": attached}))
+
+    vf_chat.click(investigate, vf_in, [*VIEW, chatbot, cid, convs, files, project, thinking, goal, swarm, offline, agents, *team, desk, starters, box], show_progress="hidden")
     convs.input(open_conv, convs, OPENED).then(badge, model, cloudbadge)
     for e in (convs.input, new.click, tochat_go.click):  # a chat or New chat in the side column closes whatever page is open
         e(show_page, outputs=VIEW, show_progress="hidden")

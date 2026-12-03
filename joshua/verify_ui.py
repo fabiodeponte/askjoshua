@@ -108,6 +108,19 @@ def render(folder, inline=False):
     return "\n".join(out) + "</div>"
 
 
+def intake_message(link, files, claim, found_where, original, doubt, touched, people, allow):
+    """What you told the Verify page, as the first message of an investigation at the Verification desk."""
+    parts = [t("Investigate this content: is it real, generated or altered by AI, and does it show what it claims?")]
+    if (link or "").strip():
+        parts.append(t("Link(s)") + ": " + " ".join(x.strip() for x in link.splitlines() if x.strip()))
+    for label, value, skip in ((t("It claims to show"), claim, ""), (t("Found on"), found_where, ""), (t("Original or copy"), original, ORIGINAL[0]),
+                               (t("My doubt"), doubt, DOUBTS[0]), (t("Edited?"), touched, TOUCHED[0]), (t("Who appears"), people, "")):
+        if (value or "").strip() and value != skip:
+            parts.append(f"{label}: {t(value) if value in ORIGINAL + DOUBTS + TOUCHED else value}")
+    parts.append(t("The file may be sent to online services.") if allow else t("Confidential: don't send the file to online services."))
+    return "\n".join(parts), list(files or [])
+
+
 def build(root, vision_models, make_llm, search):
     """root: where Joshua keeps your data. vision_models(): the models that can see images. make_llm(model): an object with
     .json(prompt, schema, images). search(query): web results as text."""
@@ -166,7 +179,10 @@ def build(root, vision_models, make_llm, search):
             allow = gr.Checkbox(False, label=t("The file may leave this computer: upload it to the online checkers"),
                                 info=t("Off: every check runs here, and Joshua only searches the web for the claim. On: the file goes to the sites you tick, in Joshua's browser. Don't turn it on for material that must stay confidential."))
             services = gr.CheckboxGroup([(n, k) for k, (n, _, _) in v.ONLINE.items()], value=list(v.ONLINE), label=t("Online checkers"), visible=False)
-            go = gr.Button("🔍 " + t("Check it"), variant="primary")
+            with gr.Row(equal_height=True):
+                go = gr.Button("🔍 " + t("Check it"), variant="primary")
+                go_chat = gr.Button("🧭 " + t("Investigate with a model"), variant="secondary")
+            gr.Markdown(t("**Check it** runs the same checks every time and works with a local model. **Investigate with a model** opens a chat at the Verification desk, where the model chooses the checks itself, follows the trail (accounts, sites, companies, sanctions) and uses the services you added in Settings: it needs a capable model, best a cloud one."), elem_classes="vfhow")
             steps = gr.HTML()
 
         with gr.Column(elem_classes="ftpane"):
@@ -268,7 +284,7 @@ def build(root, vision_models, make_llm, search):
         choices = vision_models()
         return gr.Dropdown(choices=cases(), value=None), gr.Dropdown(choices=choices, value=choices[0][1] if choices else None)
 
-    return panel, back, (opened, [past, model])
+    return panel, back, (opened, [past, model]), (go_chat, [link, upload, claim, found_where, original, doubt, touched, people, allow])
 
 
 REPORT_CSS = """

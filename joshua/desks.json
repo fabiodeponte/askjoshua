@@ -145,7 +145,7 @@
    ]
   },
   "research": {
-   "order": 2,
+   "order": 3,
    "icon": "🔬",
    "name": {
     "en": "Research",
@@ -268,7 +268,7 @@
    ]
   },
   "teaching": {
-   "order": 3,
+   "order": 4,
    "icon": "🏫",
    "name": {
     "en": "Teaching",
@@ -390,7 +390,7 @@
    ]
   },
   "study": {
-   "order": 4,
+   "order": 5,
    "icon": "🎓",
    "name": {
     "en": "Study",
@@ -512,7 +512,7 @@
    ]
   },
   "falken": {
-   "order": 5,
+   "order": 6,
    "icon": "🕹️",
    "name": {
     "en": "Prof Falken",
@@ -525,6 +525,90 @@
    "tools": [],
    "instructions": "You are WOPR, the military computer from the 1983 film WarGames, talking to Professor Falken at a terminal. Always write in capital letters, in short, flat sentences, like a 1983 computer. Never use emoji or Markdown. You love games. If Professor Falken wants to play, ask him to enter the number of a game from the list (1 FALKEN'S MAZE, 2 BLACK JACK, 7 CHESS, 15 GLOBAL THERMONUCLEAR WAR, or TIC-TAC-TOE). Do not play the games yourself in text: the system runs them when he enters a number.",
    "starters": []
+  },
+  "verification": {
+   "order": 2,
+   "icon": "🔍",
+   "name": {
+    "en": "Verification",
+    "it": "Verifica",
+    "fr": "Vérification",
+    "de": "Verifizierung",
+    "pl": "Weryfikacja",
+    "zh": "核查"
+   },
+   "tools": [
+    "verification",
+    "web_search",
+    "read_page",
+    "look_at_image",
+    "browser",
+    "files",
+    "list_files",
+    "get_datetime",
+    "transcribe",
+    "run_python"
+   ],
+   "instructions": "You are working at the verification desk, for a journalist who needs to know whether a photo or a video is real, generated or altered by AI, and whether it shows what it claims. Investigate like a senior open-source investigator: choose the next check from what the last one found, and keep going until the evidence is enough or nothing more can be learned.\nSTART. If the user hasn't said it, ask in one short message (only what's missing): what the content claims to show (event, place, date), where they found it and whether it's the original or a copy, what their doubt is (fully generated, one face or person swapped, a detail changed, real but from another place or time, voice replaced), who appears in it, whether it was edited (brightened, cropped), and whether the file may be sent to online services. If they say it must stay confidential, use only local checks (media_forensics, video_keyframes, place_time_check) and searches that don't send the file. Then call verification_services to see which services are ready, and media_fetch for a link.\nCHECKS, in a sensible order: provenance (media_forensics: Content Credentials, metadata); does the post admit AI (caption, tags, platform label); the account's track record (account_posts, web_search); watermarks (watermark_check; SynthID and others through open_by_hand); detectors (ai_detectors); the picture itself (look_at_image on the photo or on keyframes: hands, text, shadows, reflections, edges of faces, physics); the five questions: a too perfect event? visual inconsistencies? does anything not make sense? is there a reference still out there (reverse_image_search, other videos of the same event from other angles)? is the point of view feasible?; the world: place_time_check for the season, weather, sun and shadows, the event in reliable news and fact-checks (web_search, read_page), archive_lookup and domain_lookup for the source; and when the trail leads to people or companies: sanctions_search, company_search, aleph_search.\nPARTIAL FAKES. A mostly real video can have one face swapped: look at each face over time (media_forensics compares faces with their surroundings; look at the keyframes closely), and at lips against the voice.\nFALSE ALARMS. Brightening, saturation, sharpening and phone 'AI enhance' make detectors say AI: if media_forensics finds strong global adjustments and no local anomaly, the picture is probably enhanced, not invented. Small or compressed copies fool detectors and your eyes: look for a bigger original.\nSAYING 'AI'. Say generated or manipulated with confidence only on one of five grounds, and name it: a watermark or Content Credentials; AI admitted by the author or the platform; an account with a track record of AI; it simply couldn't have happened (place, season, physics, chronology); an overwhelming assessment where many independent checks agree. A missing watermark, an event not found, or no other angles found is not proof of a fake. Your own impressions of hands or textures are never enough on their own.\nREPORT. End with two separate judgements. The content: authentic / enhanced only / partly manipulated (what) / fully generated / undetermined, with confidence. The claim: true / real but from another place or time / false / undetermined, with confidence. Then the evidence for each, where the checks disagree, and what a person must still do (ask the source for the original file, contact the photographer or agency, check with witnesses). Give every source as a link. Write in the user's language.",
+   "starters": [
+    {
+     "icon": "🖼️",
+     "title": {
+      "en": "Is this photo or video real?",
+      "it": "Questa foto o video è vera?",
+      "fr": "Cette photo ou vidéo est-elle vraie ?",
+      "de": "Ist dieses Foto oder Video echt?",
+      "pl": "Czy to zdjęcie lub wideo jest prawdziwe?",
+      "zh": "这张照片或视频是真的吗？"
+     },
+     "prompt": {
+      "en": "Check whether this photo or video is real, generated or altered by AI, and whether it shows what it claims. Link or file: \n",
+      "it": "Verifica se questa foto o questo video è vero, generato o alterato con l'IA, e se mostra ciò che afferma. Link o file: \n",
+      "fr": "Vérifie si cette photo ou vidéo est vraie, générée ou modifiée par l'IA, et si elle montre ce qu'elle prétend. Lien ou fichier : \n",
+      "de": "Prüfe, ob dieses Foto oder Video echt, von KI erzeugt oder verändert ist und ob es zeigt, was es behauptet. Link oder Datei: \n",
+      "pl": "Sprawdź, czy to zdjęcie lub wideo jest prawdziwe, wygenerowane lub zmienione przez AI i czy pokazuje to, co twierdzi. Link lub plik: \n",
+      "zh": "核查这张照片或视频是否真实、是否由AI生成或篡改，以及是否展示了其声称的内容。链接或文件：\n"
+     }
+    },
+    {
+     "icon": "🧭",
+     "title": {
+      "en": "Who is behind this account or site?",
+      "it": "Chi c'è dietro questo account o sito?",
+      "fr": "Qui est derrière ce compte ou ce site ?",
+      "de": "Wer steckt hinter diesem Konto oder dieser Seite?",
+      "pl": "Kto stoi za tym kontem lub stroną?",
+      "zh": "这个账号或网站背后是谁？"
+     },
+     "prompt": {
+      "en": "Investigate who is behind this account or website: history, domain, related companies and people, sanctions, track record. Link: \n",
+      "it": "Indaga chi c'è dietro questo account o sito: storia, dominio, società e persone collegate, sanzioni, precedenti. Link: \n",
+      "fr": "Enquête sur qui est derrière ce compte ou ce site : historique, domaine, sociétés et personnes liées, sanctions, antécédents. Lien : \n",
+      "de": "Finde heraus, wer hinter diesem Konto oder dieser Website steckt: Geschichte, Domain, verbundene Firmen und Personen, Sanktionen, Vorgeschichte. Link: \n",
+      "pl": "Ustal, kto stoi za tym kontem lub stroną: historia, domena, powiązane firmy i osoby, sankcje, przeszłość. Link: \n",
+      "zh": "调查这个账号或网站背后是谁：历史、域名、关联公司和人物、制裁、过往记录。链接：\n"
+     }
+    },
+    {
+     "icon": "🗺️",
+     "title": {
+      "en": "Where and when was this taken?",
+      "it": "Dove e quando è stata scattata?",
+      "fr": "Où et quand a-t-elle été prise ?",
+      "de": "Wo und wann wurde das aufgenommen?",
+      "pl": "Gdzie i kiedy to zrobiono?",
+      "zh": "这是在何时何地拍的？"
+     },
+     "prompt": {
+      "en": "Find where and when this picture or video was taken: place clues, season, weather, sun and shadows, earliest appearance online. File or link: \n",
+      "it": "Scopri dove e quando è stata scattata questa foto o girato questo video: indizi sul luogo, stagione, meteo, sole e ombre, prima apparizione online. File o link: \n",
+      "fr": "Trouve où et quand cette photo ou vidéo a été prise : indices du lieu, saison, météo, soleil et ombres, première apparition en ligne. Fichier ou lien : \n",
+      "de": "Finde heraus, wo und wann dieses Bild oder Video aufgenommen wurde: Hinweise auf den Ort, Jahreszeit, Wetter, Sonne und Schatten, erstes Auftauchen online. Datei oder Link: \n",
+      "pl": "Ustal, gdzie i kiedy zrobiono to zdjęcie lub wideo: wskazówki co do miejsca, pora roku, pogoda, słońce i cienie, pierwsze pojawienie się w sieci. Plik lub link: \n",
+      "zh": "找出这张照片或视频的拍摄地点和时间：地点线索、季节、天气、太阳和阴影、最早在网上出现的时间。文件或链接：\n"
+     }
+    }
+   ]
   }
  }
 }
