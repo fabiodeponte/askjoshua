@@ -339,6 +339,23 @@ if [ "$OS" = Linux ]; then
     sudo apparmor_parser -r /etc/apparmor.d/bwrap
     if bwrap --ro-bind / / true 2>/dev/null; then ok "the sandbox works"; else warn "the sandbox still doesn't start: Joshua won't be able to run code"; fi
   fi
+  # text recognition, to read scanned PDFs (a Mac has its own, from Apple)
+  if command -v tesseract >/dev/null; then ok "Tesseract (text recognition) is installed"
+  else
+    say "  ${dim}Tesseract lets Joshua read scanned PDFs: pages that are pictures, with no text inside.${off}"
+    PKG=""; for p in apt-get dnf pacman zypper; do command -v $p >/dev/null && PKG=$p && break; done
+    if [ -n "$PKG" ] && ask "Install Tesseract now? (asks for your password)" y; then
+      case $PKG in apt-get) sudo apt-get install -y tesseract-ocr;; dnf) sudo dnf install -y tesseract;; pacman) sudo pacman -S --noconfirm tesseract tesseract-data-eng;; zypper) sudo zypper install -y tesseract-ocr;; esac
+      command -v tesseract >/dev/null && ok "Tesseract installed" || warn "Tesseract didn't install: scanned PDFs can't be read"
+    else warn "without Tesseract, Joshua can't read scanned PDFs; install the 'tesseract-ocr' package to add it"; fi
+  fi
+  if command -v tesseract >/dev/null; then  # its languages, in Joshua's own folder (no password): the ones Joshua's interface speaks, and more
+    mkdir -p "$HOME_DIR/tessdata"
+    for l in eng ita fra deu pol spa por chi_sim; do
+      [ -f "$HOME_DIR/tessdata/$l.traineddata" ] || curl -fsSL -o "$HOME_DIR/tessdata/$l.traineddata" "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/$l.traineddata" || rm -f "$HOME_DIR/tessdata/$l.traineddata"
+    done
+    ok "text recognition: $(ls "$HOME_DIR/tessdata" | wc -l | tr -d ' ') languages"
+  fi
 fi
 
 step "Python"

@@ -280,6 +280,27 @@ Remove-Item $pkg -ErrorAction SilentlyContinue
 if ($LASTEXITCODE -ne 0) { Die "Couldn't install Joshua's Python packages." }
 Ok ("Joshua " + (Get-Content (Join-Path $App "VERSION")) + " installed in $App")
 
+Step "Text recognition (to read scanned PDFs)"
+$TessExe = @((Join-Path $env:ProgramFiles "Tesseract-OCR\tesseract.exe"), (Join-Path $env:LOCALAPPDATA "Programs\Tesseract-OCR\tesseract.exe")) | Where-Object { Test-Path $_ } | Select-Object -First 1
+if ($TessExe) { Ok "Tesseract is installed" }
+elseif (Get-Command winget -ErrorAction SilentlyContinue) {
+    Dim "Tesseract lets Joshua read scanned PDFs: pages that are pictures, with no text inside."
+    if (Ask "Install Tesseract now? (Windows may ask for permission)" $true) {
+        & winget install -e --id UB-Mannheim.TesseractOCR --accept-source-agreements --accept-package-agreements --silent
+        $TessExe = @((Join-Path $env:ProgramFiles "Tesseract-OCR\tesseract.exe"), (Join-Path $env:LOCALAPPDATA "Programs\Tesseract-OCR\tesseract.exe")) | Where-Object { Test-Path $_ } | Select-Object -First 1
+        if ($TessExe) { Ok "Tesseract installed" } else { Warn "Tesseract didn't install: scanned PDFs can't be read" }
+    }
+} else { Warn "Without Tesseract (github.com/UB-Mannheim/tesseract), Joshua can't read scanned PDFs." }
+if ($TessExe) {  # its languages, in Joshua's own folder: no permission needed
+    $Tessdata = Join-Path $HomeDir "tessdata"
+    New-Item -ItemType Directory -Force -Path $Tessdata | Out-Null
+    foreach ($l in @("eng", "ita", "fra", "deu", "pol", "spa", "por", "chi_sim")) {
+        $f = Join-Path $Tessdata "$l.traineddata"
+        if (-not (Test-Path $f)) { try { Invoke-WebRequest -Uri "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/$l.traineddata" -OutFile $f -UseBasicParsing } catch { Remove-Item $f -ErrorAction SilentlyContinue } }
+    }
+    Ok ("text recognition: " + (Get-ChildItem $Tessdata -Filter *.traineddata).Count + " languages")
+}
+
 # ---------- 4. models ----------
 function Pull-First($tags) {
     foreach ($t in $tags) {

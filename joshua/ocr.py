@@ -6,6 +6,7 @@ cache/ocr, so the same file is read only once."""
 import hashlib
 import io
 import json
+import os
 import pathlib
 import re
 import shutil
@@ -15,10 +16,39 @@ import sys
 CACHE = pathlib.Path(__file__).parent / "cache" / "ocr"
 MAC = sys.platform == "darwin"
 TESS_LANGS = ["eng", "ita", "fra", "deu", "pol", "spa", "por", "chi_sim"]
+TESSDATA = pathlib.Path(__file__).resolve().parent.parent / "tessdata"  # the languages, next to Joshua's folder: updates don't touch them
+TESSDATA_URL = "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/"  # the small, fast models (2-4 MB a language)
+
+
+def tesseract():
+    """Where Tesseract is: on the PATH, or (Windows) where its installer puts it."""
+    found = shutil.which("tesseract")
+    if not found and sys.platform == "win32":
+        for base in (os.environ.get("ProgramFiles", r"C:\Program Files"), os.environ.get("LOCALAPPDATA", "")):
+            exe = pathlib.Path(base) / ("Programs" if "Local" in base else "") / "Tesseract-OCR" / "tesseract.exe"
+            if exe.exists():
+                return str(exe)
+    return found
 
 
 def available():
-    return MAC or bool(shutil.which("tesseract"))
+    return MAC or bool(tesseract())
+
+
+def _languages():
+    """The languages Tesseract reads with, downloaded once into TESSDATA: the same on every system, no password needed.
+    A language that can't be downloaded (no internet) is simply left out."""
+    TESSDATA.mkdir(parents=True, exist_ok=True)
+    for lang in TESS_LANGS:
+        f = TESSDATA / f"{lang}.traineddata"
+        if not f.exists():
+            try:
+                import urllib.request
+                urllib.request.urlretrieve(TESSDATA_URL + f.name, f.with_suffix(".part"))
+                f.with_suffix(".part").replace(f)
+            except Exception:
+                pass
+    return [l for l in TESS_LANGS if (TESSDATA / f"{l}.traineddata").exists()]
 
 
 def _need(module, package):
@@ -74,11 +104,15 @@ def _mac(image):
 
 
 def _tesseract(image):
-    have = subprocess.run(["tesseract", "--list-langs"], capture_output=True, text=True).stdout.split()
-    langs = "+".join(l for l in TESS_LANGS if l in have) or "eng"
+    mine = _languages()
+    if mine:  # Joshua's own languages
+        where, langs = ["--tessdata-dir", str(TESSDATA)], "+".join(mine)
+    else:  # none could be downloaded: those that came with Tesseract
+        have = subprocess.run([tesseract(), "--list-langs"], capture_output=True, text=True).stdout.split()
+        where, langs = [], "+".join(l for l in TESS_LANGS if l in have) or "eng"
     buf = io.BytesIO()
     image.save(buf, format="PNG")
-    out = subprocess.run(["tesseract", "-", "-", "-l", langs], input=buf.getvalue(), capture_output=True, timeout=300).stdout
+    out = subprocess.run([tesseract(), "-", "-", "-l", langs, *where], input=buf.getvalue(), capture_output=True, timeout=300).stdout
     return out.decode("utf-8", "replace").strip()
 
 
@@ -87,9 +121,9 @@ def recognize(image):
         try:
             return _mac(image)
         except Exception as e:
-            if not shutil.which("tesseract"):
+            if not tesseract():
                 raise RuntimeError(f"text recognition failed: {e}")
-    if shutil.which("tesseract"):
+    if tesseract():
         return _tesseract(image)
     raise RuntimeError("no text recognition on this computer (install Tesseract)")
 
