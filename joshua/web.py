@@ -6,11 +6,12 @@ import copy, hashlib, html, inspect, json, os, pathlib, platform, re, secrets, s
 from concurrent.futures import ThreadPoolExecutor, wait
 from itertools import zip_longest
 import gradio as gr, ollama
-import agent, apple, browser, hfcache, desks, podcast_ui, factcheck, falken, monitor, providers, ranking, reader, remote, scratch, teams, tune_ui
+import agent, apple, browser, hfcache, desks, podcast_ui, skills, factcheck, falken, monitor, providers, ranking, reader, remote, scratch, teams, tune_ui
 from i18n import t, LANG, LANGS
 import i18n
 tr = t  # the same, for functions where t is a scheduled task
 from agent import FAST, MODEL, tools
+tools["use_skill"] = skills.use_skill  # your skills: notes on how to do a task, read when a request matches one
 
 # Every part of Joshua calls ollama.chat. Calls for Apple's model go to apple.chat instead,
 # which answers in the same shape, so nothing else needs to know which model it is talking to.
@@ -988,6 +989,58 @@ def team_menu(team=(), n=5):
     return [gr.Dropdown(choices=choices, value=v if v in values else "", visible=k < n) for k, v in enumerate(team)]
 
 
+def skills_html():
+    """The skills on this computer, one per line: name, when it's used, whose it is, on or off."""
+    found = sorted(skills.all_skills().values(), key=lambda x: (not x["mine"], x["name"]))
+    if not found:
+        return "<div class='msub'>" + t("No skills yet: write one below, or add a SKILL.md file.") + "</div>"
+    rows = "".join(f"<tr class='{'' if s['on'] else 'skoff'}'><td><b>{html.escape(s['name'])}</b></td><td>{html.escape(s['description'])}</td>"
+                   f"<td class='mdim'>{t('yours') if s['mine'] else 'Joshua'}</td><td class='mdim'>{t('on') if s['on'] else t('off')}</td></tr>" for s in found)
+    return "<table class='sktable'>" + rows + "</table>"
+
+
+def skill_choices():
+    return [("＋ " + t("New skill"), "")] + [(s["name"], s["name"]) for s in sorted(skills.all_skills().values(), key=lambda x: x["name"])]
+
+
+def skill_open(name):
+    """The chosen skill in the editor, or an empty editor for a new one."""
+    s = skills.all_skills().get(name or "")
+    if not s:
+        return "", "", "", gr.Checkbox(True), gr.Button(visible=False), ""
+    return s["name"], s["description"], s["body"], gr.Checkbox(s["on"]), gr.Button(visible=s["mine"]), (gr.skip() if s["mine"] else "<div class='msub'>" + t("One of Joshua's skills: if you change it, your version is saved and takes its place.") + "</div>")
+
+
+def skill_save(old, name, desc, body, on):
+    try:
+        saved = skills.save(name, desc, body, old if (skills.all_skills().get(old or "") or {}).get("mine") else None)
+    except ValueError:
+        return gr.skip(), gr.skip(), gr.skip(), "<div class='cloudstat'>" + t("A skill needs a name, a description and instructions.") + "</div>"
+    skills.switch(saved, on)
+    return skills_html(), gr.Dropdown(choices=skill_choices(), value=saved), gr.Button(visible=True), "<div class='cloudstat'>" + t("Saved: Joshua will use it from the next message.") + "</div>"
+
+
+def skill_delete(name):
+    skills.remove(name)
+    return skills_html(), gr.Dropdown(choices=skill_choices(), value=""), "<div class='cloudstat'>" + t("Deleted.") + "</div>"
+
+
+def skill_switch(name, on):
+    if name in skills.all_skills():
+        skills.switch(name, on)
+    return skills_html()
+
+
+def skill_import(f):
+    if not f:
+        return gr.skip(), gr.skip(), gr.skip()
+    try:
+        name = skills.import_file(getattr(f, "name", f))
+    except Exception as e:
+        return gr.skip(), gr.skip(), "<div class='cloudstat'>" + t("Couldn't read that skill: {error}", error=html.escape(str(e))) + "</div>"
+    return skills_html(), gr.Dropdown(choices=skill_choices(), value=name), "<div class='cloudstat'>" + t("Added: {name}", name=html.escape(name)) + "</div>"
+
+
 def starters_html(desk_id):
     """The empty chat's starter cards for a desk: each one puts a ready prompt in the message box."""
     if desk_id == "falken":  # WOPR's terminal: each game is a line you can click
@@ -1753,6 +1806,8 @@ def worker(job, cid, conv, model, thinking, goal, rounds, net, timeout, swarm=0,
     at_desk = desks.get(conv.get("opts", {}).get("desk"))
     if at_desk:  # a desk uses only its own tools: fewer tools, steadier small models
         off |= {n for g, (_, names) in TOOL_GROUPS.items() if g not in at_desk["tools"] for n in names}
+    if not skills.enabled():  # no skills on: no tool for them
+        off.add("use_skill")
     base = {k: v for k, v in tools.items() if k not in off and (mem and not private or k not in agent.MEMORY_TOOLS) and not (offline and (k in ("web_search", "read_page") or k in agent.BROWSER_TOOLS))}
     toolset = dict(base, goal_done=goal_done, give_up=give_up) if goal else base
     rounds = int(rounds) if goal else 0 if swarm else 1
@@ -1975,7 +2030,7 @@ def send(message, cid, model, thinking, goal, rounds, net, timeout, swarm, agent
     online += f" The user writes in {language}: always reply in {language}." if language else ""
     at_desk = desks.get(desk)
     system = {"role": "system", "content": SYSTEM.format(now=agent.get_datetime()) + where + online + (GOAL_RULES if goal else "") + (agent.memory_prompt() if mem and (cloudmem or not cloud) else "")
-              + ("\n\n" + at_desk["instructions"] if at_desk else "")}
+              + ("\n\n" + at_desk["instructions"] if at_desk else "") + skills.prompt()}
     if msgs and msgs[0]["role"] == "system":
         msgs[0] = system
     else:
@@ -4026,10 +4081,11 @@ def css_text(text):
 
 CSS = CSS.replace("@@WHAT_HELP@@", css_text(t("Hello. What would you like to do today?"))).replace("@@ASK_HINT@@", css_text(t("Everything you write here is stored only on this computer."))).replace("@@MODEL@@", css_text(t("Model:")))
 CSS += "\n" + "\n".join(re.sub(r"#tune(?=[\s.,{:])", "#podcast", line).replace("#tunetitle", "#podtitle") for line in CSS.splitlines() if re.search(r"#tune(title)?(?=[\s.,{:])", line) and line.count("{") == 1 and line.rstrip().endswith("}"))  # whole one-line rules only  # the Podcast page looks like the fine-tuning one
+CSS += "\n#skillspage .sktable {width: 100%; border-collapse: collapse; margin: 6px 0 14px} #skillspage .sktable td {padding: 7px 10px; border-bottom: 1px solid var(--border-color-primary); vertical-align: top} #skillspage .skoff {opacity: .5} #skbody textarea {font-family: 'IBM Plex Mono', monospace; font-size: .9rem}"
 CSS += "\n#podcast .podline {flex: 1} #podcast .podvoices {opacity: .8; margin: 4px 0 8px} #podscript textarea {font-family: 'IBM Plex Mono', monospace; font-size: .92rem; line-height: 1.55}"
 CSS += "\nbody:not(#a):not(#b):not(#c):not(#d):not(#e) #podcast .podfile button {height: auto !important; min-height: 96px !important; width: 100% !important; white-space: normal !important}"  # the drop area is a button: not the small size of the page's buttons
-CSS += "\n" + "\n".join(line.replace("#modelspage", pid) for pid in ("#mempage", "#setpage", "#binpage", "#teampage", "#readpage", "#podcast") for line in CSS.splitlines() if "#modelspage" in line and line.count("{") == 1)
-CSS += "\n" + "\n".join(line.replace("#tunebtn", b) for b in ("#membtn", "#setbtn", "#binbtn", "#teambtn", "#readbtn", "#newmodelbtn", "#podbtn") for line in CSS.splitlines() if "#tunebtn" in line and line.count("{") == 1)  # Memory and Settings look like Teach
+CSS += "\n" + "\n".join(line.replace("#modelspage", pid) for pid in ("#mempage", "#setpage", "#binpage", "#teampage", "#readpage", "#podcast", "#skillspage") for line in CSS.splitlines() if "#modelspage" in line and line.count("{") == 1)
+CSS += "\n" + "\n".join(line.replace("#tunebtn", b) for b in ("#membtn", "#setbtn", "#binbtn", "#teambtn", "#readbtn", "#newmodelbtn", "#podbtn", "#skillsbtn") for line in CSS.splitlines() if "#tunebtn" in line and line.count("{") == 1)  # Memory and Settings look like Teach
 CSS += "\n#modelspage .mz0, #setpage .mz0 {background: color-mix(in srgb, var(--ink) 4%, var(--bg)) !important}"
 CSS += """
 /* ---------- getting around: one ☰ in the top-left corner on every page, a Back to chat that stays in view, the page links always on screen ---------- */
@@ -4386,6 +4442,7 @@ with gr.Blocks(title="Joshua", fill_width=True) as demo:
                 gr.HTML("<div class='navhead'>" + t("Joshua") + "</div>", elem_classes="navheadwrap")
                 models_btn = gr.Button("🧩  " + t("Models"), size="sm", elem_id="modelsbtn")
                 mem_btn_open = gr.Button("🧠  " + t("Memory"), size="sm", elem_id="membtn")  # what Joshua knows about you
+                skills_btn = gr.Button("🔧  " + t("Skills"), size="sm", elem_id="skillsbtn")  # notes that teach Joshua how to do one thing
                 bin_btn = gr.Button("🗑  " + t("Bin"), size="sm", elem_id="binbtn")
                 set_btn = gr.Button("⚙  " + t("Settings"), size="sm", elem_id="setbtn")
                 feedback = gr.Button("💬  " + t("Send feedback") + " ↗", size="sm", elem_id="fbbtn")  # ↗: it opens a page on the website
@@ -4485,6 +4542,23 @@ with gr.Blocks(title="Joshua", fill_width=True) as demo:
                     bin_back_btn = gr.Button("↩ " + t("Restore"), size="sm", scale=0, min_width=160, variant="primary", visible=False)
                     bin_del = gr.Button(t("Delete for good"), size="sm", scale=0, min_width=160, visible=False)
                     bin_all = gr.Button("🗑 " + t("Empty the bin"), size="sm", scale=0, min_width=180, elem_id="binempty", elem_classes=["danger"])
+        with gr.Column(visible=False, scale=5, elem_id="skillspage") as skills_panel:
+            with gr.Row(elem_classes="pagehead"):
+                gr.HTML("<div id='schedtitle'>" + t("Skills") + "</div>")
+                skills_back = gr.Button("← " + t("Back to chat"), size="sm", scale=0, min_width=160, elem_classes="backbtn")
+            gr.Markdown(t("A skill is a short note that teaches Joshua how to do one thing: a name, a description that says **when** to use it, and the instructions. In every chat Joshua sees only the names and descriptions; when your request matches one, it reads the instructions and follows them with its tools. Write a clear description: that is how Joshua knows when to use the skill."))
+            sk_list = gr.HTML(skills_html())
+            with gr.Row(equal_height=True):
+                sk_pick = gr.Dropdown(skill_choices(), value="", label=t("Skill"), scale=3)
+                sk_on = gr.Checkbox(True, label=t("On"), scale=1)
+            sk_name = gr.Textbox(label=t("Name"), max_lines=1, placeholder="youtube-download")
+            sk_desc = gr.Textbox(label=t("When to use it"), max_lines=2, placeholder=t("When the user wants to download a video from YouTube."))
+            sk_body = gr.Textbox(label=t("Instructions"), lines=12, max_lines=30, elem_id="skbody", placeholder=t("What Joshua should do, step by step: which tools, which packages, where to save the result."))
+            with gr.Row():
+                sk_save = gr.Button(t("Save the skill"), size="sm", scale=0, min_width=160, variant="primary")
+                sk_del = gr.Button(t("Delete"), size="sm", scale=0, min_width=110, visible=False)
+            sk_file = gr.File(label=t("Add a skill from a file: a SKILL.md, or a .zip with the skill's folder"), file_types=[".md", ".zip"], height=110)
+            sk_status = gr.HTML()
         with gr.Column(visible=False, scale=5, elem_id="mempage") as mem_panel:
             with gr.Row(elem_classes="pagehead"):
                 gr.HTML("<div id='schedtitle'>" + t("Memory") + "</div>")
@@ -4708,7 +4782,7 @@ with gr.Blocks(title="Joshua", fill_width=True) as demo:
     last_model, adding = gr.State(default_model()), gr.State(False)
 
     # One place decides what is on screen: the chat, or exactly one page. Every menu entry, Back button and chat in the list goes through show_page.
-    ALL_PAGES = [models_panel, sched_panel, tune_panel, mem_panel, set_panel, bin_panel, team_panel, read_panel, pod_panel]
+    ALL_PAGES = [models_panel, sched_panel, tune_panel, mem_panel, set_panel, bin_panel, team_panel, read_panel, pod_panel, skills_panel]
     VIEW = [chatcol, rightcol] + ALL_PAGES
 
     def show_page(panel=None):
@@ -4796,11 +4870,17 @@ with gr.Blocks(title="Joshua", fill_width=True) as demo:
                     js="(d) => (d && confirm(" + JS_TEXT(t("Remove this desk? Its chats stay, at no desk. One of Joshua's desks can be brought back later.")) + ")) ? d : null")
     dk_back.click(desk_editor_back, dk_hidden, [dk_pick, desk] + DK + [dk_hiddenrow, dk_hidden])
 
-    for btn, panel, back in [(mem_btn_open, mem_panel, mem_back), (set_btn, set_panel, set_back), (bin_btn, bin_panel, bin_back), (team_btn, team_panel, team_back), (read_btn, read_panel, read_back), (pod_btn, pod_panel, pod_back)]:
+    for btn, panel, back in [(mem_btn_open, mem_panel, mem_back), (set_btn, set_panel, set_back), (bin_btn, bin_panel, bin_back), (team_btn, team_panel, team_back), (read_btn, read_panel, read_back), (pod_btn, pod_panel, pod_back), (skills_btn, skills_panel, skills_back)]:
         btn.click(functools.partial(show_page, panel), outputs=VIEW, show_progress="hidden")
         back.click(show_page, outputs=VIEW, show_progress="hidden")
     pod_btn.click(pod_open, outputs=pod_outs, show_progress="hidden")
     mem_btn_open.click(mem_view, mem_topic, [mem_topic, mem_text])
+    skills_btn.click(lambda: (skills_html(), gr.Dropdown(choices=skill_choices())), outputs=[sk_list, sk_pick], show_progress="hidden")
+    sk_pick.change(skill_open, sk_pick, [sk_name, sk_desc, sk_body, sk_on, sk_del, sk_status], show_progress="hidden")
+    sk_save.click(skill_save, [sk_pick, sk_name, sk_desc, sk_body, sk_on], [sk_list, sk_pick, sk_del, sk_status])
+    sk_del.click(skill_delete, sk_pick, [sk_list, sk_pick, sk_status])
+    sk_on.input(skill_switch, [sk_pick, sk_on], sk_list, show_progress="hidden")
+    sk_file.upload(skill_import, sk_file, [sk_list, sk_pick, sk_status]).then(lambda: None, outputs=sk_file)
     bin_btn.click(bin_view, outputs=[bin_list, bin_pick, bin_controls])
     OPENED = [chatbot, cid, files, project, model, thinking, goal, swarm, offline, agents, *team, desk, starters]  # what opening a chat fills
     TM_PAGE = [tm_list, tm_pick, tm_controls, tm_listcol, tm_wiz]
@@ -5258,7 +5338,7 @@ with gr.Blocks(title="Joshua", fill_width=True) as demo:
           if (l && l.classList.contains('selected') && pageOpen()) { const b = document.querySelector('#tochatgo'); if (b) b.click(); }
           if (l || e.target.closest('#newchat, #panels button, button.backbtn')) clearToasts();
         }, true);
-        const PAGES = {modelspage: 'modelsbtn', schedpanel: 'schedbtn', mempage: 'membtn', setpage: 'setbtn', binpage: 'binbtn', teampage: 'teambtn', readpage: 'readbtn', podcast: 'podbtn'};
+        const PAGES = {modelspage: 'modelsbtn', schedpanel: 'schedbtn', mempage: 'membtn', setpage: 'setbtn', binpage: 'binbtn', teampage: 'teambtn', readpage: 'readbtn', podcast: 'podbtn', skillspage: 'skillsbtn'};
         const mark = () => { let here = null;
           for (const [pg, bt] of Object.entries(PAGES)) { const p = document.getElementById(pg); if (p && p.offsetParent !== null) here = bt; }
           const tn = document.getElementById('tune'); if (tn && tn.offsetParent !== null) here = (document.querySelector('#tunetitle') || {}).textContent === """ + json.dumps(t("Build a model from scratch")) + """ ? 'newmodelbtn' : 'tunebtn';
@@ -5290,7 +5370,7 @@ with gr.Blocks(title="Joshua", fill_width=True) as demo:
         document.addEventListener('click', (e) => {
           if (!document.body.classList.contains('narrow') || !document.body.classList.contains('mside')) return;
           if (e.target.closest('.cmore')) return;
-          if (e.target.closest('#convs label, #newchat, #panels button, #membtn, #setbtn, #binbtn, #modelsbtn, #tunebtn, #newmodelbtn')) setTimeout(() => document.body.classList.remove('mside'), 150);
+          if (e.target.closest('#convs label, #newchat, #panels button, #membtn, #skillsbtn, #setbtn, #binbtn, #modelsbtn, #tunebtn, #newmodelbtn')) setTimeout(() => document.body.classList.remove('mside'), 150);
         }, true); }""")
     demo.load(None, None, None, js="() => { try { if (localStorage.getItem('joshua-noside')) document.body.classList.add('noside') } catch (e) {} }")
     DESK_TIPS = {"": t("General: everyday questions, with all of Joshua's tools"), "journalism": t("Journalism: fact-check, write news, transcribe interviews"),
