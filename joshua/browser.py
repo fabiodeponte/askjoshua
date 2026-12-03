@@ -96,6 +96,20 @@ def _run(fn, *args):
     return result if ok else f"Error: {result}"
 
 
+def close_if_unused():
+    """Close the browser window when nothing is open in it but blank tabs (after the Verify page's checks).
+    A page you opened yourself keeps it open."""
+    if _thread is None or not _thread.is_alive():
+        return
+
+    def shut(page):
+        ctx = page.context
+        if all(p.url in ("", "about:blank") for p in ctx.pages):
+            ctx.close()
+
+    _run(shut)
+
+
 def _view(page, note=""):
     """What the model sees after each step: where it is, the text, and the numbered things it can use."""
     page.wait_for_timeout(600)

@@ -716,6 +716,13 @@ def online(service, file, shot):
 
     def run(page):
         tab = page.context.new_page()
+        try:
+            return check(tab)
+        finally:
+            if not tab.is_closed():
+                tab.close()  # the screenshot keeps what the site said
+
+    def check(tab):
         tab.goto(url, wait_until="domcontentloaded", timeout=40000)
         tab.wait_for_timeout(2500)
         before = tab.evaluate("() => document.body ? document.body.innerText : ''")
@@ -749,10 +756,7 @@ def online(service, file, shot):
             return "ERROR", text[:1500]
         if BLOCKED.search(text) and not BLOCKED.search(before):  # a login or a CAPTCHA appeared after the upload
             return "BLOCKED", text[:3000]
-        status = "SAME" if text.strip() == before.strip() else "OK"
-        if status == "OK":
-            tab.close()  # done: only tabs that need you stay open
-        return status, text[:6000]
+        return ("SAME" if text.strip() == before.strip() else "OK"), text[:6000]
 
     got = browser._run(run)
     if isinstance(got, str):  # an error from the browser
@@ -767,7 +771,7 @@ def online_check(llm, service, file, folder):
     if isinstance(text, str) and status == "ERROR" and text.startswith("Timeout"):
         status = "ERROR"
     if status == "BLOCKED":
-        return finding("online", name, f"The site asks for a login or a CAPTCHA: the tab is open in Joshua's browser, finish the check there. ({url})", "info", [shot] if shot.exists() else [])
+        return finding("online", name, f"The site asked for a login or a CAPTCHA: open {url} in your own browser and upload the file yourself: {file}", "info", [shot] if shot.exists() else [])
     if status in ("ERROR", "SAME"):
         return finding("online", name, f"Joshua couldn't upload the file automatically. Open {url} and upload it yourself: the file is {file}.", "error", [shot] if shot.exists() else [])
     reverse = service in REVERSE
@@ -956,6 +960,13 @@ def run(answers, folder, llm, search, progress=lambda step, text: None):
     add(finding("byhand", "Check by hand", "These need you (a sign-in, or they refuse automated browsers). Upload the file yourself: " + str(media) + "\n"
                 + "\n".join(f"{n}: {u} ({why})" for n, u, why in BY_HAND.values() if case["kind"] == "image" or n not in ("Google Lens", "Yandex images")),
                 data={"links": {n: u for n, u, _ in BY_HAND.values()}, "file": str(media)}))
+
+    if answers.get("upload"):
+        try:
+            import browser
+            browser.close_if_unused()
+        except Exception:
+            pass
 
     progress("verdict", "Weighing it all")
     doubt = answers.get("doubt", "")
