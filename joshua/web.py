@@ -1408,7 +1408,7 @@ def agent_turn(msgs, shown, toolset, model, thinking, stop, called, limit=25):
         content, thought, calls, live = "", "", [], []
         raw, reasoned = "", ""
         mode = {"model": model, **think_mode(model, thinking)}
-        for chunk in ollama.chat(**mode, messages=msgs, tools=[] if last else list(toolset.values()), stream=True, options={"num_ctx": 16384}):
+        for chunk in ollama.chat(**mode, messages=msgs, tools=[] if last else list(toolset.values()), stream=True, options={"num_ctx": ctx(model, msgs, tools_size(toolset))}):
             reasoned += chunk.message.thinking or ""
             raw += chunk.message.content or ""
             content, inline = split_think(raw)  # some models (glm) write their reasoning in the text, ending it with </think>
@@ -1461,7 +1461,7 @@ def agent_turn(msgs, shown, toolset, model, thinking, stop, called, limit=25):
 
 # ---------- research first: search, read and check before answering ----------
 
-PLAN = """Today is {today}. Decide whether a good answer to the user's last message needs facts from the web: names, numbers, rankings, dates, news, prices, people, places, laws, or anything that may have changed. Greetings, opinions, creative writing, translation, coding, maths, and questions only about the user or about files in the chat don't need it.
+PLAN = """Today is {today}. Decide whether a good answer to the user's last message needs facts from the web: names, numbers, rankings, dates, news, prices, people, places, laws, or anything that may have changed. Greetings, opinions, creative writing, translation, coding, maths, and questions only about the user or about files in the chat don't need it. Work on text the user gave or on earlier answers (summarise, synthesise, translate, rewrite, shorten, correct, format, explain it) never needs it: the words of the request ("summarise", "make it shorter") are instructions, never things to search for.
 
 Recent conversation:
 {history}
@@ -1492,6 +1492,24 @@ CONFIRM_SCHEMA = {"type": "object", "properties": {"supported": {"type": "boolea
 FIX = "A fact check against the sources found these problems in your answer:\n- {problems}\nRewrite your answer for me: correct these points using only what the sources say, cite them like [1], and if the sources don't say it, tell me you couldn't verify it. Don't mention the fact check. Write in {language}."
 
 
+CTX_SIZES = (8192, 16384, 32768)
+_ctx = {}  # model → the context size it was last loaded with
+
+
+def ctx(model, *parts):
+    """How much context to ask for: enough for this conversation, its tools and the answer, and no more. A bigger context makes every
+    answer slower. It only grows during a session: Ollama reloads the model whenever the size changes, which costs more than it saves."""
+    chars = sum(len(x) if isinstance(x, str) else len(json.dumps(x, ensure_ascii=False, default=str)) for x in parts)
+    need = chars / 3 + 3000  # about 3 characters a token, plus room for the answer
+    size = max(next((c for c in CTX_SIZES if c >= need), CTX_SIZES[-1]), _ctx.get(model, 0))
+    _ctx[model] = size
+    return size
+
+
+def tools_size(toolset):
+    return "".join((f.__doc__ or "") + " " * 150 for f in toolset.values())  # each tool's description, plus its parameters
+
+
 def fast_of(model):
     return FAST if model == MODEL else model
 
@@ -1520,7 +1538,7 @@ class Looker:
 
     def json(self, prompt, schema, images=None):
         msg = {"role": "user", "content": prompt, **({"images": [str(i) for i in images]} if images else {})}
-        r = ollama.chat(self.model, messages=[msg], format=schema, options={"temperature": 0, "num_ctx": 16384}, **think_mode(self.model, False))
+        r = ollama.chat(self.model, messages=[msg], format=schema, options={"temperature": 0, "num_ctx": ctx(self.model, prompt, "x" * 4000 * len(images or []))}, **think_mode(self.model, False))
         return json.loads(split_think(r.message.content)[0])
 
 
@@ -1529,7 +1547,7 @@ def vision_models():
 
 
 def ask_json(model, prompt, schema):
-    r = ollama.chat(model, messages=[{"role": "user", "content": prompt}], format=schema, options={"temperature": 0, "num_ctx": 16384}, **think_mode(model, False))
+    r = ollama.chat(model, messages=[{"role": "user", "content": prompt}], format=schema, options={"temperature": 0, "num_ctx": ctx(model, prompt)}, **think_mode(model, False))
     return json.loads(split_think(r.message.content)[0])
 
 
@@ -1545,6 +1563,50 @@ def relevant(text, words, limit=2500):
         keep.add(i)
         size += len(lines[i])
     return "\n".join(lines[i] for i in sorted(keep))
+
+
+TASK_ON_TEXT = re.compile(r"^\W*(?:(?:per favore|please|puoi|potresti|can you|could you|pourrais-tu|peux-tu|kannst du|możesz)\s+)?"
+                          r"(?:riassum|sintetizz|synthes|summar|tradu|translat|riscriv|rewrite|rephras|riformul|corregg|correct|proofread|format|impagin|"
+                          r"scrivi|write|draft|redigi|componi|elenca|spiega quest|explain th|miglior|improve|accorcia|shorten|semplific|simplif|allunga|expand|"
+                          r"résum|tradui|réécri|corrige|übersetz|zusammenfass|schreib|korrigier|przetłumacz|streść|napisz|popraw|rendi|make it|fallo|falla)", re.I)
+
+
+def needs_research(text, attached):
+    """Before asking the model: a request that works on what's already here never needs a web search. This rule catches the common cases
+    for free, and keeps a small model from searching the words of the instruction itself ("synthesising")."""
+    t_ = (text or "").strip()
+    if attached or len(t_) > 800:  # files, or a pasted text: the material is here
+        return False
+    if TASK_ON_TEXT.match(t_):
+        return False
+    if len(t_.split()) <= 3 and "?" not in t_:  # "ciao", "grazie", "ok go"
+        return False
+    return True
+
+
+ROUTES = [  # tools a message is likely to need, by what it says or what's attached; the rest stay out of the model's list
+    ({"read_file", "write_file", "list_files"}, r"\bfile|cartell|folder|document|\.pdf|\.docx|pdf\b|word\b|excel|csv|salva|save|download|desktop|allegat|attach"),
+    ({"run_python", "install_package"}, r"python|codice|\bcode|calcol|comput|calculat|grafic|chart|plot|\bcsv|excel|xlsx|tabell|\btable|statist|convert|script|matemat|\bmath|\d\s*[*/^]\s*\d"),
+    ({"look_at_image"}, r"immagin|image|\bfoto|photo|picture|screenshot|guarda|look at|\.(png|jpe?g|webp|heic)\b"),
+    ({"generate_image", "edit_image"}, r"disegn|\bdraw|genera\w* (un'|una |l')?immagin|generate\w* (an? )?(image|picture)|crea\w* (un'|una )?immagin|illustra|\blogo\b|modifica\w* (la |questa )?foto|edit\w* (the |this )?(photo|image)|ritocc"),
+    ({"transcribe"}, r"trascriv|transcri|\baudio|video|registrazion|recording|podcast|\.(mp3|mp4|m4a|wav|mov|ogg)\b"),
+    (set(agent.BROWSER_TOOLS), r"\bsito|website|web site|click|clicca|\blogin|accedi|modulo|\bform\b|browser|naviga|compila|prenota|\bbook\b|account"),
+    ({"search_chats", "read_chat"}, r"abbiamo|avevamo|ti avevo|l'altra volta|ricordi quando|earlier|last time|we (said|discussed|talked)|remember when|chat precedent|conversazion|previous chat"),
+]
+ROUTED = set().union(*(names for names, _ in ROUTES))
+
+
+def route(text, msgs, toolset):
+    """The tools for this message: the common ones always, the others when the message, its files or this chat point to them."""
+    said = (text or "") + " " + str(msgs[-1].get("content", ""))[-600:] if msgs else (text or "")
+    used = {m.get("tool_name") for m in msgs if m.get("role") == "tool"}  # what this chat already used stays at hand
+    keep = set()
+    for names, pattern in ROUTES:
+        if re.search(pattern, said, re.I) or names & used:
+            keep |= names
+    if msgs and msgs[-1].get("images"):
+        keep.add("look_at_image")
+    return {k: v for k, v in toolset.items() if k not in ROUTED or k in keep}
 
 
 def research(text, msgs, model, language, region, box, publish):
@@ -1667,7 +1729,7 @@ def swarm_agent(k, n, model, thinking, base, box, answers, stop, work, net, time
     msgs = base
     goal = GOAL_RULES in msgs[0]["content"]
     msgs[0] = {"role": "system", "content": msgs[0]["content"].replace(GOAL_RULES, " The user gave a goal: work toward it with your tools, step by step, and end with what you did and the result.") + f" You are agent {k + 1} of {n} in a team answering the same request independently; a reviewer will compare your answers. {STYLES[k % len(STYLES)]} Back every fact with a tool result and say where it comes from. Only create files if the user asked for them. End with your complete answer, addressed to the user."}
-    opts = {"num_ctx": 16384, "temperature": TEMPS[k % len(TEMPS)]}
+    opts = {"num_ctx": ctx(model, msgs, tools_size(toolset), "x" * 12000), "temperature": TEMPS[k % len(TEMPS)]}
     think = think_mode(model, thinking)
     log = []
     try:
@@ -1775,7 +1837,7 @@ def member_run(member, task, team, job, shown, chat_model, thinking, base, langu
             if last:
                 msgs.append({"role": "user", "content": WRAP})
             try:
-                m = ollama.chat(model, messages=msgs, tools=[] if last or not toolset else list(toolset.values()), options={"num_ctx": 16384}, **think).message
+                m = ollama.chat(model, messages=msgs, tools=[] if last or not toolset else list(toolset.values()), options={"num_ctx": ctx(model, msgs, tools_size(toolset))}, **think).message
             except Exception as e:
                 log.append(f"⚠️ {e}")
                 break
@@ -1928,6 +1990,8 @@ def worker(job, cid, conv, model, thinking, goal, rounds, net, timeout, swarm=0,
     if not skills.enabled():  # no skills on: no tool for them
         off.add("use_skill")
     base = {k: v for k, v in tools.items() if k not in off and (mem and not private or k not in agent.MEMORY_TOOLS | {"search_chats", "read_chat"}) and not (offline and (k in ("web_search", "read_page") or k in agent.BROWSER_TOOLS))}
+    if not goal and not at_desk and not is_cloud(model):  # a small local model answers faster and chooses better among fewer tools
+        base = route(user_text, msgs, base)
     toolset = dict(base, goal_done=goal_done, give_up=give_up) if goal else base
     rounds = int(rounds) if goal else 0 if swarm else 1
     language = agent.LANGUAGES.get(conv.get("lang"))
@@ -1974,7 +2038,9 @@ def worker(job, cid, conv, model, thinking, goal, rounds, net, timeout, swarm=0,
                     shown.append(box)
                 job.publish(shown)
 
-            evidence = research(role.get("query") or user_text, msgs, model, language, conv.get("region", "wt-wt"), box, show)
+            attached = "(Files saved in the workspace:" in str(msgs[-1].get("content", "")) or bool(msgs[-1].get("images"))
+            evidence = research(role.get("query") or user_text, msgs, model, language, conv.get("region", "wt-wt"), box, show) \
+                if role.get("query") or needs_research(user_text, attached) else None
             box["metadata"] = {"title": "🔎 " + t("Sources from the web"), "status": "done"}
             if evidence:
                 asked, original = msgs[-1], msgs[-1]["content"]
@@ -2866,7 +2932,7 @@ def rd_text(book_id: str, i: int, mode: str) -> str:
     model = default_model()
     try:
         language = LANG_NAMES.get((book.get("lang") or "")[:2], "the same language as the paragraph")  # named: otherwise models drift into English
-        out = ollama.chat(model, messages=[{"role": "user", "content": SIMPLER.format(text=text, language=language)}], options={"num_ctx": 4096, "temperature": 0.2},
+        out = ollama.chat(model, messages=[{"role": "user", "content": SIMPLER.format(text=text, language=language)}], options={"num_ctx": ctx(model, text), "temperature": 0.2},
                           **think_mode(model, False)).message.content or ""
         out = split_think(out)[0].strip().strip('"«»“”')
     except Exception as e:
