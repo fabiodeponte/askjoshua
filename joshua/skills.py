@@ -11,6 +11,7 @@ import skillcheck
 HERE = pathlib.Path(__file__).parent
 JOSHUA = HERE / "skills"
 MINE = HERE / "memory" / "skills"
+COMMUNITY = HERE / "memory" / "community-skills"  # shared by other users, approved, downloaded by sync_community
 OFF = MINE / "_off.json"  # the skills you turned off
 
 
@@ -32,7 +33,7 @@ def _off():
 def all_skills():
     """Every skill, Joshua's and yours, by name: {name: {name, description, body, folder, mine, on}}."""
     found, off = {}, _off()
-    for root, mine in ((JOSHUA, False), (MINE, True)):
+    for root, mine in ((JOSHUA, False), (COMMUNITY, False), (MINE, True)):
         for f in sorted(root.glob("*/SKILL.md")) if root.exists() else []:
             text = f.read_text(encoding="utf-8", errors="replace")
             name, desc, body = _parse(text)
@@ -72,6 +73,32 @@ def save_skill(name: str, description: str, instructions: str) -> str:
 
 
 SHARE_URL = "https://ask.joshua.earth/skills/submit"
+COMMUNITY_URL = "https://ask.joshua.earth/skills/community.json"
+
+
+def sync_community():
+    """Download the skills approved on ask.joshua.earth, and remove the ones that were withdrawn. Each is checked again here: one that
+    the checks would block is never installed. Returns how many there are."""
+    import requests
+    got = requests.get(COMMUNITY_URL, timeout=30)
+    if got.status_code != 200:
+        return None
+    keep = set()
+    for s in got.json()[:500]:
+        name = re.sub(r"[^a-z0-9-]", "-", str(s.get("name", "")).lower()).strip("-")[:60]
+        desc, body = " ".join(str(s.get("description", "")).split()), str(s.get("body", ""))
+        if not name or not desc or not body or any(lv == "block" for lv, _ in skillcheck.check(name, desc, body)):
+            continue
+        folder = COMMUNITY / name
+        folder.mkdir(parents=True, exist_ok=True)
+        text = f"---\nname: {name}\ndescription: {desc}\nsource: community\n---\n\n{body.strip()}\n"
+        if not (folder / "SKILL.md").exists() or (folder / "SKILL.md").read_text(encoding="utf-8") != text:
+            (folder / "SKILL.md").write_text(text, encoding="utf-8")
+        keep.add(name)
+    for old in COMMUNITY.glob("*/") if COMMUNITY.exists() else []:
+        if old.name not in keep:
+            shutil.rmtree(old, ignore_errors=True)
+    return len(keep)
 
 
 def install_id():

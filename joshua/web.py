@@ -4322,6 +4322,19 @@ def messaging_answer(key, title, text, files):
 
 
 messaging.ANSWER = messaging_answer
+
+
+def community_sync():
+    """The skills other users shared and you approved on ask.joshua.earth: at start, then every six hours."""
+    while True:
+        try:
+            skills.sync_community()
+        except Exception:
+            pass
+        time.sleep(6 * 3600)
+
+
+threading.Thread(target=community_sync, daemon=True).start()
 threading.Thread(target=messaging.start_all, daemon=True).start()
 forget_games()  # games left from the last session
 bin_purge()  # chats deleted more than 30 days ago
