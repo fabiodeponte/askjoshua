@@ -1,6 +1,7 @@
 #!/bin/bash
 # Publishes what is on GitHub (the main branch) to ask.joshua.earth, so that every Joshua's Update button finds it.
 # Run it on a computer whose SSH key the server knows (the Mac):   bash release.sh
+# Or on the server itself, with no other computer:                 SERVER=local bash release.sh
 # DRY_RUN=1 bash release.sh builds everything and stops before uploading.
 set -euo pipefail
 SERVER="${SERVER:-digit@joshua.earth}"
@@ -30,8 +31,13 @@ if [ -n "${DRY_RUN:-}" ]; then
   echo "DRY_RUN: built in $WORK/out, nothing uploaded."; ls "$WORK/out"; exit 0
 fi
 
-echo "4/5 Uploading to ${SERVER}…"
-scp -q "$WORK/release.tar.gz" "$SERVER:/tmp/askjoshua-release.tar.gz"
-ssh "$SERVER" "cd '$WEBROOT' && tar xzf /tmp/askjoshua-release.tar.gz && rm -f /tmp/askjoshua-release.tar.gz && echo \"    the server now says: \$(cat version.txt)\""
+if [ "$SERVER" = "local" ]; then  # already on the server: straight into the web folder
+  echo "4/5 Putting it in $WEBROOT…"
+  (cd "$WEBROOT" && tar xzf "$WORK/release.tar.gz" && echo "    the server now says: $(cat version.txt)")
+else
+  echo "4/5 Uploading to ${SERVER}…"
+  scp -q "$WORK/release.tar.gz" "$SERVER:/tmp/askjoshua-release.tar.gz"
+  ssh "$SERVER" "cd '$WEBROOT' && tar xzf /tmp/askjoshua-release.tar.gz && rm -f /tmp/askjoshua-release.tar.gz && echo \"    the server now says: \$(cat version.txt)\""
+fi
 
 echo "5/5 Done: ask.joshua.earth offers $VERSION. In Joshua, reload the page: the Update button appears."
