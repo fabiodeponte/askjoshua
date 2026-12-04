@@ -59,6 +59,8 @@ def caps(name):
             CAPS[name] = set(ollama.show(name).capabilities or [])
         except Exception:
             CAPS[name] = set()
+        if name.removesuffix(":latest").split(":")[-1].endswith("cloud"):
+            CAPS[name].add("tools")  # Ollama's cloud models all call tools, but recent Ollama versions (0.40) no longer list it
     return CAPS[name]
 
 
