@@ -208,8 +208,11 @@ h3.sub { font-size: clamp(1.6rem, 3vw, 2.1rem); color: var(--ink) }
       <div><h3>Sees and draws</h3><p>Looks at your photos and screenshots. With images installed it creates pictures and edits your own photos, locally.</p></div>
       <div><h3>Remembers you</h3><p>Keeps short notes on who you are and how you like answers, in files you can read and edit. Switch it off any time.</p></div>
       <div><h3>Any model you like</h3><p>Download other local models that fit your computer from inside Joshua, keep them up to date, or pick a bigger cloud model for a chat. On macOS 26 Joshua can also use Apple Intelligence, the model built into the Mac.</p></div>
-      <div><h3>Works with your apps</h3><p>A built-in API in the common OpenAI format lets your scripts, a robot or other apps use Joshua, tools and memory included, from this computer or your home network. <a href="api.html">How to use it</a></p></div>
-      <div><h3>Keeps going</h3><p>Goal mode works until a task is done and checked. Swarm mode asks several agents and merges the best answer. Scheduled tasks run on their own at set times, while Joshua is open and the computer is on. <a href="#modes">More</a></p></div>
+      <div><h3>Checks photos and videos</h3><p>Is a picture generated or altered by AI, and does it show what it claims? Joshua runs the checks a fact-checker would, from watermarks to the weather on the day. <a href="#verify">More</a></p></div>
+      <div><h3>Works with your apps</h3><p>A built-in API in the common OpenAI format lets your scripts, a robot or other apps use Joshua, tools and memory included, from this computer or your home network. <a href="api.html">How to use it</a> It also plugs in MCP servers, the common way to connect Notion, GitHub, Google Drive, databases, maps and hundreds more: paste their settings in Settings and their tools become Joshua's.</p></div>
+      <div><h3>Answers on your phone</h3><p>Write to Joshua on Telegram, WhatsApp, Signal, Discord, Slack or by email, with the same memory and tools. <a href="#anywhere">More</a></p></div>
+      <div><h3>Keeps going</h3><p>Goal mode works until a task is done and checked. Swarm mode asks several agents and merges the best answer. Scheduled tasks run on their own at set times, while Joshua is running and the computer is on. <a href="#modes">More</a></p></div>
+      <div><h3>Learns methods</h3><p>After a long task that worked, Joshua offers to keep the method as a skill and follow it next time. Skills can be shared with everyone who uses Joshua. <a href="#skills">More</a></p></div>
     </div>
   </section>
 
@@ -219,8 +222,8 @@ h3.sub { font-size: clamp(1.6rem, 3vw, 2.1rem); color: var(--ink) }
     <div class="grid">
       <div><h3>🎯 Goal mode</h3><p>Give Joshua a goal instead of a question. It plans, uses its tools, checks the result and keeps going, round after round up to the limit you set, until it marks the goal as done or tells you why it can't. <em>“Read the three PDFs in this chat and write a one-page comparison as a Word file.”</em></p></div>
       <div><h3>🐝 Swarm mode</h3><p>Several agents work on the same request at once, each in its own way: one methodical, one sceptical, one practical. You choose how many agents and which model each one uses. Joshua then compares their answers, checks the facts they disagree on and writes one final answer, with a short note on where the agents differed. Slower, better on hard or open questions. <em>“What are the strongest arguments for and against a four-day week?”</em></p></div>
-      <div><h3>🕒 Scheduled tasks</h3><p>Ask Joshua to do something at a set time: once, every day, every week or every few hours. Each run appears as a new ⏰ chat. <em>“Every morning at 8, summarise the news about artificial intelligence.”</em> Tasks run while Joshua is open and the computer is on.</p></div>
-      <div><h3>📰 Desks</h3><p>A desk sets Joshua up for one kind of work, with its own instructions, tools and starting points. The journalism desk checks claims and gives each a verdict with its sources, analyses spreadsheets, transcribes interviews and turns notes into a story or a TV script. You can rewrite what Joshua is told at each desk, and it stays on your computer. Research, teaching and programming desks come next.</p></div>
+      <div><h3>🕒 Scheduled tasks</h3><p>Ask Joshua to do something at a set time: once, every day, every week or every few hours. Each run appears as a new ⏰ chat. <em>“Every morning at 8, summarise the news about artificial intelligence.”</em> Tasks run while Joshua is running and the computer is on: in Settings, under Starting and stopping, Joshua can start when you log in and keep running when you close its window.</p></div>
+      <div><h3>📰 Desks</h3><p>A desk sets Joshua up for one kind of work, with its own instructions, tools and starting points. The journalism desk checks claims and gives each a verdict with its sources, analyses spreadsheets, transcribes interviews and turns notes into a story or a TV script. The verification desk investigates photos, videos and sources: <a href="#verify">more below</a>. You can rewrite what Joshua is told at each desk, and it stays on your computer. Research, teaching and programming desks come next.</p></div>
       <div><h3>💭 Deep thinking</h3><p>Models that can reason step by step do so before they answer, and you can read their reasoning. It makes them better at maths, logic and problems with many parts.</p></div>
     </div>
   </section>
@@ -236,6 +239,31 @@ h3.sub { font-size: clamp(1.6rem, 3vw, 2.1rem); color: var(--ink) }
       <li><strong>Open the address</strong>Type it in the browser, or scan the QR code with your phone. Joshua opens as it does at home.</li>
     </ol>
     <p class="col callout">The computer with Joshua has to stay on and awake. On a Mac: System Settings, Battery or Energy, “Prevent automatic sleeping when the display is off”.</p>
+    <h3 class="sub">From the apps on your phone</h3>
+    <p class="col">You can also write to Joshua from the messaging apps you already use: Telegram, WhatsApp, Signal, Discord, Slack, or email. Each conversation becomes a chat on your computer, with the same memory and tools, and <code>/new</code> starts a new one. Connect an app in Settings, under Messaging apps: Joshua shows a pairing code, you send it once from your phone, and from then on only you are let in. Strangers get no answer. WhatsApp and Signal link Joshua as a device of your account, like their desktop apps; on your own number you write to yourself and Joshua answers there. The WhatsApp link isn't an official WhatsApp service, so a second number is safer.</p>
+  </section>
+
+  <section class="stack" id="verify">
+    <span class="label">Verification</span>
+    <h2>Is it real?</h2>
+    <p class="col">Is a photo or a video generated or altered by AI, and does it show what it claims? Joshua does what a fact-checker would, and tells you what it found and what is left for you to do. It starts by asking what the content claims to show, where you found it and what your doubt is: fully generated, one face swapped, a detail changed, real but from another place or time.</p>
+    <div class="grid">
+      <div><h3>Where it comes from</h3><p>Content Credentials and metadata, whether the post admits AI, the account's history, the first appearance online through reverse image search and web archives.</p></div>
+      <div><h3>Watermarks and detectors</h3><p>TikTok's and OpenAI's checkers, and with a free key Hive, Reality Defender and Sightengine. A missing watermark proves nothing, and one detector alone counts little.</p></div>
+      <div><h3>Partial fakes</h3><p>Each face is examined on its own, over time: one swapped face in a real video is averaged away by detectors that look at the whole frame.</p></div>
+      <div><h3>Edits, not fakes</h3><p>Brightening, saturation and a phone's “AI enhance” make detectors say AI. Joshua measures these adjustments and checks again on a softened copy.</p></div>
+      <div><h3>Does the world agree?</h3><p>The place, the season, the weather on that day, where the sun was, whether the event happened, whether others filmed it from other angles, and whether people behave as they would.</p></div>
+      <div><h3>Many at once</h3><p>A Telegram album or a group of files is checked item by item, then as a whole: independent angles that agree support each other, and the one that contradicts the rest gets the closest look.</p></div>
+      <div><h3>What's left for you</h3><p>Each report ends with what a person should still do, and with links to the checkers that need you: SynthID, Google Lens and the others open in your own browser.</p></div>
+      <div><h3>Where it was taken</h3><p>Details that can give away the place are cut out and searched on their own; OpenStreetMap and satellite images narrow down the countryside; links open Street View, Google Earth and older satellite imagery.</p></div>
+    </div>
+    <p class="col">There are two ways to use it. The <strong>Verify</strong> page runs the same checks every time and works with a local model; you can check a whole group of photos and videos, such as a Telegram album, and see whether they agree. At the <strong>verification desk</strong> a capable model, best a cloud one, chooses the checks itself and follows the trail to accounts, websites, companies and sanctions lists (OpenSanctions, OpenCorporates, Aleph). Either way, Joshua says “AI” with confidence only on solid ground: a watermark, an admission, an account's track record, something that simply couldn't have happened, or many independent checks that agree. Nothing leaves your computer unless you allow it.</p>
+  </section>
+
+  <section class="stack" id="skills">
+    <span class="label">Skills</span>
+    <h2>Methods Joshua learns</h2>
+    <p class="col">A skill is a short note that teaches Joshua how to do one thing: when to use it, and the steps. Joshua comes with a few, you can write your own, and after a long task that worked Joshua offers to keep the method so it follows it from the start next time. A skill you write can also be shared with everyone who uses Joshua: automatic checks look for harmful instructions, personal details and duplicates, a person reviews it, and approved skills reach every Joshua within a few hours, marked “community”. Each user can turn any skill off.</p>
   </section>
 
   <section class="stack" id="teach">
