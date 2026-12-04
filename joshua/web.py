@@ -6,13 +6,14 @@ import copy, hashlib, html, inspect, json, os, pathlib, platform, re, secrets, s
 from concurrent.futures import ThreadPoolExecutor, wait
 from itertools import zip_longest
 import gradio as gr, ollama
-import agent, apple, browser, hfcache, desks, podcast_ui, skills, verify_ui, factcheck, falken, monitor, providers, ranking, reader, remote, scratch, teams, tune_ui
+import agent, apple, browser, hfcache, mcpclient, messaging, toolfix, desks, podcast_ui, skills, verify_ui, factcheck, falken, monitor, providers, ranking, reader, remote, scratch, teams, tune_ui
 from i18n import t, LANG, LANGS
 import i18n
 tr = t  # the same, for functions where t is a scheduled task
 from agent import FAST, MODEL, tools
 import osint  # the Verification desk: checks and services a model chooses from
 tools.update({f.__name__: f for f in osint.TOOLS})
+tools["save_skill"] = skills.save_skill  # a method that worked, kept as a skill when the user agrees
 tools["use_skill"] = skills.use_skill  # your skills: notes on how to do a task, read when a request matches one
 
 # Every part of Joshua calls ollama.chat. Calls for Apple's model go to apple.chat instead,
@@ -781,6 +782,26 @@ def keys_status(provider):
     return gr.Dropdown(choices=[(n + (f" · {ranking.closed_score(n):g}" if ranking.closed_score(n) else ""), n) for n in names], value=names[0] if names else None, interactive=bool(names)), "<div class='cloudstat'>" + t("Key works: {n} models available, most capable first.", n=len(names)) + "</div>"
 
 
+MSG_HELP = {
+    "telegram": t("In Telegram, write to **@BotFather**, send /newbot and follow the steps: it gives you a token. Paste it here and press Connect, then send the pairing code to your new bot."),
+    "whatsapp": t("Joshua becomes a linked device of a WhatsApp account, like WhatsApp Web: press Connect and scan the QR code (WhatsApp → Settings → Linked devices). With your own number, write to yourself (\"Message yourself\"): Joshua answers there. With a second number, write to it from your phone and send the pairing code first. This isn't an official WhatsApp service: WhatsApp may disconnect or block the number, so a second number is safer."),
+    "signal": t("Joshua becomes a linked device of your Signal account, through the free program signal-cli: press Install signal-cli, then Connect, and scan the QR code (Signal → Settings → Linked devices). Write to yourself (\"Note to Self\"): Joshua answers there, with replies marked 🤖."),
+    "discord": t("In the Discord Developer Portal create an application, add a Bot, turn on \"Message Content Intent\", copy its token here and press Connect. Invite the bot to a server you're in, then send it a direct message with the pairing code."),
+    "slack": t("Create a Slack app with Socket Mode on, an app-level token (connections:write) and a bot token (scopes: im:history, chat:write, files:read, files:write; events: message.im). Paste both, press Connect, and send the app a direct message with the pairing code."),
+    "email": t("Joshua reads new mail in an inbox and answers by email: best a dedicated address. With Gmail, turn on 2-step verification and create an app password. Send a mail with the pairing code in the subject from the address you'll write from."),
+}
+
+
+def msg_status(app):
+    c = messaging.app_conf(app)
+    st = messaging.STATUS.get(app) or (t("off") if not c.get("on") else t("starting…"))
+    names = c.get("names", {})
+    paired = ", ".join(html.escape(names.get(a) or ("you" if a == "me" else a)) for a in c.get("allowed", []))
+    return (f"<div class='cloudstat'>{t('Status')}: {html.escape(st)}"
+            + (f" · {t('Pairing code')}: <b>{messaging.code(app)}</b>" if c.get("on") else "")
+            + (f" · {t('Paired')}: {paired}" if paired else "") + "</div>")
+
+
 def osint_keys_html():
     """The verification services, each with ✓ when its key is saved, or where to get one."""
     have = osint.keys()
@@ -883,7 +904,9 @@ TOOL_GROUPS = {"web_search": ("🔎 " + t("Search the web"), ["web_search"]), "r
                **({"generate_image": ("🎨 " + t("Generate images"), ["generate_image"]), "edit_image": ("🖌️ " + t("Edit your photos"), ["edit_image"])} if "edit_image" in tools else {}),
                "browser": ("🧭 " + t("Use websites in its own browser (Firefox)"), sorted(agent.BROWSER_TOOLS)),
                "verification": ("🔍 " + t("Verify photos, videos and sources"), [f.__name__ for f in osint.TOOLS]),
-               "memory": ("🧠 " + t("Remember and forget"), sorted(agent.MEMORY_TOOLS))}
+               "memory": ("🧠 " + t("Remember and forget"), sorted(agent.MEMORY_TOOLS)),
+               "chats": ("💬 " + t("Look up your earlier chats"), ["search_chats", "read_chat"]),
+               "mcp": ("🔌 " + t("Tools from MCP servers (Settings → MCP servers)"), mcpclient.NAMES)}
 
 
 def resolve(choice, thinking):
@@ -919,6 +942,84 @@ def write_chat(cid, conv):
 def save(cid, conv):
     conv["updated"] = time.time()
     write_chat(cid, conv)
+
+
+def _plain(x):
+    import unicodedata
+    return unicodedata.normalize("NFKD", str(x).lower()).encode("ascii", "ignore").decode()
+
+
+def _chat_text(c):
+    return "\n".join(f"{m['role']}: {m['content']}" for m in c.get("display", []) if isinstance(m.get("content"), str) and not (m.get("metadata") or {}).get("title"))
+
+
+def search_chats(query: str, max_results: int = 8) -> str:
+    """Search the user's earlier conversations with you (not this one): the words in their titles and messages. Use it when the user refers to
+    something discussed before ("what did we say about…", "the article we checked last week"). Returns the matching chats with their id, date,
+    title and the passages where the words appear; read one whole with read_chat."""
+    words = [w for w in re.findall(r"\w+", _plain(query)) if len(w) > 1]
+    if not words:
+        return "Give words to search for."
+    here = getattr(agent.CTX, "cid", None)
+    found = []
+    for p in ROOT.iterdir():
+        f = p / "chat.json"
+        if p.name == here or not f.exists():
+            continue
+        try:
+            c = json.loads(f.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        if c.get("ephemeral") or c.get("private"):
+            continue
+        text = (c.get("title") or "") + "\n" + _chat_text(c)
+        low = _plain(text)
+        hits = [low.count(w) for w in words]
+        if not any(hits):
+            continue
+        score = sum(min(h, 5) for h in hits) + 10 * sum(1 for h in hits if h) + (20 if _plain(query) in low else 0)
+        spots, at = [], []
+        for w in words:
+            i = low.find(w)
+            if i >= 0 and len(spots) < 3 and all(abs(i - j) > 200 for j in at):  # one passage per place, not one per word
+                at.append(i)
+                spots.append("…" + text[max(0, i - 120): i + 180].replace("\n", " ") + "…")
+        found.append((score, c.get("updated", 0), p.name, c.get("title") or "", spots))
+    found.sort(key=lambda x: (-x[0], -x[1]))
+    if not found:
+        return f"No earlier chat mentions {query}."
+    return "\n\n".join(f"[{cid}] {time.strftime('%Y-%m-%d', time.localtime(when))} · {title}\n" + "\n".join(spots)
+                        for _, when, cid, title, spots in found[:max(1, min(int(max_results), 20))])
+
+
+def read_chat(chat_id: str) -> str:
+    """Read one of the user's earlier conversations whole (its id comes from search_chats): what the user asked and what you answered."""
+    f = ROOT / chat_id.strip("[] ") / "chat.json"
+    if not f.exists() or chat_id.strip("[] ") == getattr(agent.CTX, "cid", None):
+        return f"There is no other chat with id {chat_id}."
+    c = json.loads(f.read_text(encoding="utf-8"))
+    if c.get("private"):
+        return "That chat is private."
+    text = _chat_text(c)
+    return f"{c.get('title') or ''} ({time.strftime('%Y-%m-%d', time.localtime(c.get('updated', 0)))})\n\n" + (text[:15000] + ("\n…(cut)" if len(text) > 15000 else ""))
+
+
+tools.update(search_chats=search_chats, read_chat=read_chat)
+
+_MCP_HAD = set()
+
+
+def mcp_tools(found):
+    """The MCP servers' tools join Joshua's (and the ones of a server removed from Settings leave)."""
+    for n in _MCP_HAD - set(found):
+        tools.pop(n, None)
+    tools.update(found)
+    _MCP_HAD.clear()
+    _MCP_HAD.update(found)
+
+
+mcpclient._ON_TOOLS[0] = mcp_tools
+mcpclient.start(mcp_tools)
 
 
 def new_conv():
@@ -1299,12 +1400,6 @@ def pictures():
     return found
 
 
-def real_call(c):
-    """False for a tool call whose text arguments are only dots or empty, like web_search("..."): a placeholder some models write first."""
-    texts = [v for v in dict(c.function.arguments or {}).values() if isinstance(v, str)]
-    return not texts or any(re.search(r"\w", v) for v in texts)
-
-
 def agent_turn(msgs, shown, toolset, model, thinking, stop, called, limit=25):
     for step in range(limit):
         last = step == limit - 1  # the last step has no tools: the model must answer with what it has
@@ -1318,7 +1413,7 @@ def agent_turn(msgs, shown, toolset, model, thinking, stop, called, limit=25):
             raw += chunk.message.content or ""
             content, inline = split_think(raw)  # some models (glm) write their reasoning in the text, ending it with </think>
             thought = reasoned + ("\n\n" if reasoned and inline else "") + inline
-            calls += [c for c in chunk.message.tool_calls or [] if real_call(c)]
+            calls += [(c.function.name, c.function.arguments) for c in chunk.message.tool_calls or []]
             live = [{"role": "assistant", "content": thought, "metadata": {"title": "💭 " + t("Thinking"), "status": "done"}}] if thought else []
             live += [{"role": "assistant", "content": content}] if content else []
             yield shown + live
@@ -1328,23 +1423,23 @@ def agent_turn(msgs, shown, toolset, model, thinking, stop, called, limit=25):
             # some local models (qwen3.5) write their whole final answer as "thinking" and leave the answer empty:
             # then that text is the answer, shown as one, not folded away among the steps
             content, live = thought.strip(), [{"role": "assistant", "content": thought.strip()}]
+        if not calls and not last and content:  # a call written in the text instead of made: make it
+            calls, content = toolfix.from_text(content, toolset)
+            live = [x for x in live if x.get("content") != raw] + ([{"role": "assistant", "content": content}] if content and calls else [])
+        calls = [toolfix.fix(toolset, n, a) for n, a in calls]  # (name, arguments, error): misspelt names, wrong arguments, placeholders
         shown += live
-        msgs.append({"role": "assistant", "content": content, "tool_calls": [{"function": {"name": c.function.name, "arguments": dict(c.function.arguments)}} for c in calls]})
+        msgs.append({"role": "assistant", "content": content, "tool_calls": [{"function": {"name": n, "arguments": a}} for n, a, _ in calls]})
         if thought and providers.is_api(model):  # DeepSeek wants its reasoning back with the tool results
             msgs[-1]["thinking"] = thought
         if not calls or stop.is_set() or last:
             return
-        for c in calls:
-            name, args = c.function.name, dict(c.function.arguments)
+        for name, args, error in calls:
             box = {"role": "assistant", "content": f"```json\n{json.dumps(args, ensure_ascii=False, indent=2)}\n```", "metadata": {"title": f"{ICONS.get(name, '🔧')} {name}", "status": "done"}}
             last = shown[-1] if shown else None  # the same tool called again right away goes in the same box: "🔎 web_search ×4"
             group = last if isinstance(last, dict) and isinstance(last.get("content"), str) and (last.get("metadata") or {}).get("title") == box["metadata"]["title"] else None
             yield shown if group else shown + [box]
             before = pictures()
-            try:
-                result = str(toolset[name](**args))
-            except Exception as e:
-                result = f"Error: {e}"
+            result = error or toolfix.call(toolset, name, args)[2]
             box["content"] += f"\n**Result**\n```\n{result[:1500]}{'…' if len(result) > 1500 else ''}\n```"
             if group:
                 group["content"] += "\n\n---\n\n" + box["content"]
@@ -1591,19 +1686,17 @@ def swarm_agent(k, n, model, thinking, base, box, answers, stop, work, net, time
                         raise
                     log.append(f"⚠️ {e} — " + t("trying again"))
                     time.sleep(5 * (attempt + 1))
-            calls = [] if last else m.tool_calls or []
-            msgs.append({"role": "assistant", "content": m.content or "", "tool_calls": [{"function": {"name": c.function.name, "arguments": dict(c.function.arguments)}} for c in calls]})
+            calls = [] if last else [(c.function.name, c.function.arguments) for c in m.tool_calls or []]
+            if not calls and not last:
+                calls, _ = toolfix.from_text(m.content or "", toolset)
+            msgs.append({"role": "assistant", "content": m.content or "", "tool_calls": [{"function": {"name": n, "arguments": toolfix._args(a)}} for n, a in calls]})
             if not calls:
                 answers[k] = m.content or ""
                 break
-            for c in calls:
-                name, args = c.function.name, dict(c.function.arguments)
+            for name, args in calls:
                 log.append(f"{ICONS.get(name, '🔧')} {name} `{json.dumps(args, ensure_ascii=False)[:100]}`")
                 box["content"] = t("Working…") + "\n\n" + "\n".join(f"- {line}" for line in log)
-                try:
-                    result = str(toolset[name](**args))
-                except Exception as e:
-                    result = f"Error: {e}"
+                name, args, result = toolfix.call(toolset, name, args)
                 msgs.append({"role": "tool", "tool_name": name, "content": result})
     except Exception as e:
         answers[k] = None
@@ -1686,22 +1779,20 @@ def member_run(member, task, team, job, shown, chat_model, thinking, base, langu
             except Exception as e:
                 log.append(f"⚠️ {e}")
                 break
-            calls = [] if last else m.tool_calls or []
+            calls = [] if last else [(c.function.name, c.function.arguments) for c in m.tool_calls or []]
             content = split_think(m.content or "")[0].strip() or ("" if calls else (m.thinking or "").strip())
-            msgs.append({"role": "assistant", "content": content, "tool_calls": [{"function": {"name": c.function.name, "arguments": dict(c.function.arguments)}} for c in calls]})
+            if not calls and not last and toolset:
+                calls, content = toolfix.from_text(content, toolset)
+            msgs.append({"role": "assistant", "content": content, "tool_calls": [{"function": {"name": n, "arguments": toolfix._args(a)}} for n, a in calls]})
             if not calls:
                 answer = content
                 break
-            for c in calls:
-                name, args = c.function.name, dict(c.function.arguments)
+            for name, args in calls:
                 finished = finished or name in ("goal_done", "give_up")
                 log.append(f"{ICONS.get(name, '🔧')} {name} `{json.dumps(args, ensure_ascii=False)[:100]}`")
                 box["content"] = t("Working…") + "\n\n" + "\n".join(f"- {line}" for line in log)
                 job.publish(shown)
-                try:
-                    result = str(toolset[name](**args)) if name in toolset else f"Error: no tool called {name}"
-                except Exception as e:
-                    result = f"Error: {e}"
+                name, args, result = toolfix.call(toolset, name, args)
                 msgs.append({"role": "tool", "tool_name": name, "content": result})
         if not goal or finished or job.stop.is_set():
             break
@@ -1824,6 +1915,7 @@ def worker(job, cid, conv, model, thinking, goal, rounds, net, timeout, swarm=0,
     jlog.note(f"answer started · chat {cid} · {model}" + (" · goal mode" if goal else "") + (f" · swarm of {swarm}" if swarm else "") + f" · message of {len(user_text or '')} characters")
     net = net and not offline
     agent.set_workspace(conv.get("project") or fdir(cid), net, int(timeout), conv.get("region", "wt-wt"))
+    agent.CTX.cid = cid  # search_chats leaves out the chat it's asked from
     agent.CTX.vision = model if "vision" in caps(model) else FAST
     shown, msgs = conv["display"], conv["llm"]
     begin = len(shown)  # what this turn adds starts here
@@ -1835,7 +1927,7 @@ def worker(job, cid, conv, model, thinking, goal, rounds, net, timeout, swarm=0,
         off |= set(TOOL_GROUPS["verification"][1])
     if not skills.enabled():  # no skills on: no tool for them
         off.add("use_skill")
-    base = {k: v for k, v in tools.items() if k not in off and (mem and not private or k not in agent.MEMORY_TOOLS) and not (offline and (k in ("web_search", "read_page") or k in agent.BROWSER_TOOLS))}
+    base = {k: v for k, v in tools.items() if k not in off and (mem and not private or k not in agent.MEMORY_TOOLS | {"search_chats", "read_chat"}) and not (offline and (k in ("web_search", "read_page") or k in agent.BROWSER_TOOLS))}
     toolset = dict(base, goal_done=goal_done, give_up=give_up) if goal else base
     rounds = int(rounds) if goal else 0 if swarm else 1
     language = agent.LANGUAGES.get(conv.get("lang"))
@@ -1905,10 +1997,12 @@ def worker(job, cid, conv, model, thinking, goal, rounds, net, timeout, swarm=0,
                 job.publish(shown)
             else:
                 rounds = 0
+        steps = []
         for r in range(first, rounds + 1):
             called = []
             for view in agent_turn(msgs, shown, toolset, model, thinking, job.stop, called):
                 job.publish(view)
+            steps += called
             save(cid, conv)
             if job.stop.is_set():
                 shown.append({"role": "assistant", "content": t("You stopped this task. Send a message to continue."), "metadata": {"title": "⏹ " + t("Stopped"), "status": "done"}})
@@ -1927,6 +2021,9 @@ def worker(job, cid, conv, model, thinking, goal, rounds, net, timeout, swarm=0,
             shown.append({"role": "assistant", "content": t("Not marked as done yet, continuing."), "metadata": {"title": "🔁 " + t("Round {i} of {n}", i=r + 1, n=rounds), "status": "done"}})
             msgs.append({"role": "user", "content": NUDGE})
             job.publish(shown)
+        if len(steps) >= 6 and "save_skill" in toolset and not {"use_skill", "save_skill", "give_up"} & set(steps) and not job.stop.is_set():
+            shown.append({"role": "assistant", "content": t("This took {n} steps. If the method will be useful again, say \"save it as a skill\": next time Joshua will follow it from the start.", n=len(steps)),
+                          "metadata": {"title": "💡 " + t("Keep the method?"), "status": "done"}})
         if evidence and not goal and not job.stop.is_set():
             verify(evidence, msgs, shown, base, model, thinking, language, job)
         final = last_answer(shown) if evidence else None
@@ -2057,7 +2154,7 @@ def send(message, cid, model, thinking, goal, rounds, net, timeout, swarm, agent
     online += f" The user writes in {language}: always reply in {language}." if language else ""
     at_desk = desks.get(desk)
     system = {"role": "system", "content": SYSTEM.format(now=agent.get_datetime()) + where + online + (GOAL_RULES if goal else "") + (agent.memory_prompt() if mem and (cloudmem or not cloud) else "")
-              + ("\n\n" + at_desk["instructions"] if at_desk else "") + skills.prompt()}
+              + ("\n\n" + at_desk["instructions"] if at_desk else "") + skills.prompt() + skills.LEARN}
     if msgs and msgs[0]["role"] == "system":
         msgs[0] = system
     else:
@@ -4097,6 +4194,35 @@ def task_action(name, action):
 
 
 threading.Thread(target=scheduler, daemon=True).start()
+
+
+def messaging_answer(key, title, text, files):
+    """A message from Telegram, WhatsApp, Signal…: it goes into that conversation's chat as if typed here, and the answer goes back."""
+    cid = messaging.chat_for(key)
+    if not cid or not (ROOT / cid / "chat.json").exists():
+        cid = new_conv()
+        conv = load(cid)
+        conv["title"] = "📱 " + title
+        save(cid, conv)
+        messaging.set_chat(key, cid)
+    while busy(cid):
+        time.sleep(2)
+    before = len(load(cid)["display"])
+    model = load(cid).get("model") or default_model()
+    if model not in [v for _, v in models()]:
+        model = default_model()
+    send({"text": text, "files": files}, cid, model, False, False, 10, True, 120, False, 0, True, False, share_memory_setting(), load(cid).get("opts", {}).get("desk", ""))
+    time.sleep(1)
+    while busy(cid):
+        time.sleep(1.5)
+    shown = load(cid)["display"][before:]
+    answer = (last_answer(shown) or {}).get("content", "")
+    pics = [m["content"]["path"] for m in shown if isinstance(m.get("content"), dict) and m["content"].get("path")]
+    return (answer if isinstance(answer, str) else "") or t("(no answer)"), pics
+
+
+messaging.ANSWER = messaging_answer
+threading.Thread(target=messaging.start_all, daemon=True).start()
 forget_games()  # games left from the last session
 bin_purge()  # chats deleted more than 30 days ago
 
@@ -4617,7 +4743,7 @@ with gr.Blocks(title="Joshua", fill_width=True) as demo:
                 gr.HTML("<div id='schedtitle'>" + t("Settings") + "</div>")
                 set_back = gr.Button("← " + t("Back to chat"), size="sm", scale=0, min_width=160, elem_classes="backbtn")
             gr.HTML("<nav class='pagenav'><span class='pnlab'>" + t("On this page:") + "</span>" + "".join(f"<a href='#' onclick=\"document.getElementById('{z}').scrollIntoView({{behavior: 'smooth'}}); return false\">{html.escape(lab)}</a>"
-                                                       for z, lab in (("szlook", t("Appearance")), ("szvoice", t("Voice")), ("sztools", t("Tools")), ("szverify", t("Verification services")), ("szdesks", t("Desks")), ("szremote", t("Access from anywhere")), ("szcode", t("Running code")), ("szlog", t("Log")), ("szapi", "API"))) + "</nav>")
+                                                       for z, lab in (("szlook", t("Appearance")), ("szvoice", t("Voice")), ("sztools", t("Tools")), ("szverify", t("Verification services")), ("szmcp", t("MCP servers")), ("szmsg", t("Messaging apps")), ("szdesks", t("Desks")), ("szremote", t("Access from anywhere")), ("szcode", t("Running code")), ("szlog", t("Log")), ("szapi", "API"))) + "</nav>")
             with gr.Column(elem_classes=["mzone", "mz0"], elem_id="szlook"):
                 gr.HTML("<h2 class='msec'>" + t("Appearance") + "</h2>")
                 screen = gr.Radio([(t("Paper"), "modern-paper"), (t("Paper night"), "modern-paper-night"), (t("Novel"), "novel"), (t("Black"), "black"), (t("Green"), "green"), (t("Amber"), "amber")], value="modern-paper", label=t("Theme"), elem_id="screen")
@@ -4640,6 +4766,31 @@ with gr.Blocks(title="Joshua", fill_width=True) as demo:
                     vk_pick = gr.Dropdown([(n, k) for k, (n, _, _) in osint.SERVICES.items()], value="hive", label=t("Service"), scale=2)
                     vk_key = gr.Textbox(label=t("Key"), type="password", scale=3, info=osint.SERVICES["hive"][2])
                     vk_save = gr.Button(t("Save"), size="sm", scale=0, min_width=120)
+            with gr.Column(elem_classes=["mzone", "mz0"], elem_id="szmcp"):
+                gr.HTML("<h2 class='msec'>" + t("MCP servers") + "</h2><div class='msub'>" + t("MCP servers plug services into Joshua: Notion, GitHub, Google Drive, databases, maps and hundreds more, each with its own tools. Paste their settings in the same format as Claude Desktop's (\"mcpServers\"): a command to start on this computer, or the address of a remote server. A server runs with your permissions: add only ones you trust. The file stays in memory/mcp.json, readable only by you.") + "</div>")
+                mcp_status = gr.HTML(mcpclient.status_html())
+                mcp_text = gr.Code(json.dumps(mcpclient.config() if mcpclient.config().get("mcpServers") else mcpclient.EXAMPLE, indent=2, ensure_ascii=False), language="json", lines=12, show_label=False)
+                with gr.Row():
+                    mcp_save = gr.Button(t("Save and connect"), size="sm", scale=0, min_width=200)
+                    mcp_check = gr.Button("↻ " + t("Check"), size="sm", scale=0, min_width=120)
+                    mcp_msg = gr.HTML("")
+            with gr.Column(elem_classes=["mzone", "mz0"], elem_id="szmsg"):
+                gr.HTML("<h2 class='msec'>" + t("Messaging apps") + "</h2><div class='msub'>" + t("Write to Joshua from your phone, with the same memory and tools. Each conversation becomes a chat here; /new starts a new one. Only people you pair can use it: after connecting, send the pairing code shown below from your phone, once. Joshua must be running on this computer to answer. Tokens and passwords stay in memory/messaging.json, readable only by you.") + "</div>")
+                msg_ui = {}
+                for app, (app_name, fields) in messaging.APPS.items():
+                    with gr.Accordion(app_name, open=False, elem_classes="msgapp"):
+                        gr.Markdown(MSG_HELP[app], elem_classes="ftlead")
+                        boxes = [gr.Textbox(label=t(label), type="password" if secret else "text", placeholder=t("saved") if messaging.app_conf(app).get(key) else "")
+                                 for key, label, secret in fields]
+                        with gr.Row():
+                            m_on = gr.Button(t("Connect"), size="sm", scale=0, min_width=140, variant="primary")
+                            m_off = gr.Button(t("Turn off"), size="sm", scale=0, min_width=120)
+                            m_unlink = gr.Button(t("Unlink"), size="sm", scale=0, min_width=120)
+                            m_ref = gr.Button("↻", size="sm", scale=0, min_width=50)
+                            m_inst = gr.Button(t("Install signal-cli"), size="sm", scale=0, min_width=180, visible=app == "signal")
+                        m_status = gr.HTML(msg_status(app))
+                        m_qr = gr.Image(value=messaging.QR.get(app), visible=bool(messaging.QR.get(app)), show_label=False, height=260, width=260, interactive=False)
+                    msg_ui[app] = (fields, boxes, m_on, m_off, m_unlink, m_ref, m_inst, m_status, m_qr)
             with gr.Column(elem_classes=["mzone", "mz0"], elem_id="szdesks"):
                 gr.HTML("<h2 class='msec'>" + t("Desks") + "</h2><div class='msub'>" + t("A desk is a ready-made setup for one kind of work: you choose it under the message box. Pick a desk to change its name, icon, instructions, tools and the prompts it suggests on an empty chat, or make a new one. Your changes are kept on this computer and updates never overwrite them.") + "</div>")
                 dk_pick = gr.Dropdown(choices=desk_editor_choices(), value=desk_editor_choices()[1][1] if len(desk_editor_choices()) > 1 else "", label=t("Desk"), elem_id="dkpick")
@@ -4988,6 +5139,32 @@ with gr.Blocks(title="Joshua", fill_width=True) as demo:
     connect.click(cloud_connect, outputs=cloud_status)
     k_provider.change(keys_status, k_provider, [k_pick, k_status])
     k_save.click(keys_save, [k_provider, k_key], [k_pick, k_status, k_key])
+    for app, (fields, boxes, m_on, m_off, m_unlink, m_ref, m_inst, m_status, m_qr) in msg_ui.items():
+        def refresh(app=app):
+            q = messaging.QR.get(app)
+            return msg_status(app), gr.Image(value=q, visible=bool(q))
+
+        def connect(*values, app=app, fields=fields):
+            messaging.update(app, **{key: v.strip() for (key, _, _), v in zip(fields, values) if v and v.strip()})  # an empty box keeps what's saved
+            messaging.start(app)
+            time.sleep(6)  # time to connect, or to show a QR code
+            return (*refresh(app), *[gr.Textbox(value="", placeholder=t("saved") if messaging.app_conf(app).get(k) else "") for k, _, _ in fields])
+
+        m_on.click(connect, boxes, [m_status, m_qr, *boxes])
+        m_off.click(lambda app=app: (messaging.turn_off(app), *refresh(app))[1:], None, [m_status, m_qr])
+        m_unlink.click(lambda app=app: (messaging.unlink(app), *refresh(app))[1:], None, [m_status, m_qr])
+        m_ref.click(refresh, None, [m_status, m_qr], show_progress="hidden")
+        m_inst.click(lambda app=app: ("<div class='cloudstat'>" + html.escape(messaging.install_signal()) + "</div>" + msg_status(app)), None, m_status)
+
+    def mcp_save_fn(text):
+        err = mcpclient.save_config(text)
+        if err:
+            return gr.update(), f"<span class='cloudstat'>{html.escape(err)}</span>"
+        time.sleep(3)  # a moment for the servers to answer
+        return mcpclient.status_html(), "<span class='cloudstat'>" + t("Saved. Servers that take longer appear with ↻ Check.") + "</span>"
+
+    mcp_save.click(mcp_save_fn, mcp_text, [mcp_status, mcp_msg])
+    mcp_check.click(lambda: (mcpclient.status_html(), ""), None, [mcp_status, mcp_msg], show_progress="hidden")
     vk_pick.change(lambda k: gr.Textbox(info=osint.SERVICES[k][2], value=""), vk_pick, vk_key, show_progress="hidden")
     vk_save.click(lambda k, key: (osint.set_key(k, key or ""), osint_keys_html(), "")[1:], [vk_pick, vk_key], [vk_list, vk_key], show_progress="hidden")
     k_add.click(keys_add, [k_provider, k_pick], [model, k_status]).then(lambda: (closed_html(), cloud_catalog()[1]), outputs=[closed_list, cloud_list], show_progress="hidden")

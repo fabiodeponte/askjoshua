@@ -51,6 +51,20 @@ def prompt():
             "follow what it says, with your usual tools.\n" + "\n".join(f"- {s['name']}: {s['description']}" for s in on))
 
 
+LEARN = ("\n\nLearning: when you finish a task that took several steps and worked, and the same method would help next time (a procedure, "
+         "the right sources, a format the user wants), ask the user in one short line whether to save it as a skill. Save it with save_skill only "
+         "after they say yes. If a skill you followed turned out wrong or incomplete, propose to update it the same way.")
+
+
+def save_skill(name: str, description: str, instructions: str) -> str:
+    """Save a method as one of the user's skills, so it's used next time a request matches. Call it only after the user agreed.
+    name: short, lowercase-with-dashes. description: one sentence saying when to use it (what kind of request).
+    instructions: the method step by step: which tools, which sources, what to check, the format of the result, the mistakes to avoid.
+    Saving with the name of an existing skill updates it."""
+    saved = save(name, description, instructions, old=name)
+    return f"Saved as the skill {saved}. The user can see, edit or turn it off on the Skills page."
+
+
 def use_skill(name: str) -> str:
     """Read a skill's instructions before doing a task it describes. name: the skill's name, as listed under Skills."""
     s = all_skills().get(name.strip()) or next((x for x in all_skills().values() if x["name"].lower() == name.strip().lower()), None)
