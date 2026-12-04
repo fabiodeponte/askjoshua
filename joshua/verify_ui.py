@@ -21,7 +21,7 @@ COLOURS = {"fake": "#c0392b", "real": "#2e7d4f", "edit": "#b7791f", "info": "#5b
 SIGNS = {"fake": "▲", "real": "●", "edit": "◆", "info": "·", "error": "×"}
 STEPS = [("prepare", "The file"), ("provenance", "Where it comes from"), ("admitted", "AI admitted?"), ("record", "The account's track record"), ("edits", "Ordinary adjustments"),
          ("forensics", "Forensics"), ("faces", "Faces, one by one"), ("look", "What the vision model sees"), ("questions", "The five questions"),
-         ("audio", "What is said"), ("world", "Does the world agree?"), ("online", "Online checkers"), ("byhand", "Check by hand")]
+         ("geo", "Where it was taken"), ("audio", "What is said"), ("world", "Does the world agree?"), ("online", "Online checkers"), ("byhand", "Check by hand")]
 
 
 def _img(path, inline):
@@ -67,6 +67,8 @@ def report(case, inline=False):
             c = COLOURS.get(f["weight"], "#5b6470")
             pics = "".join(_img(p, inline) for p in f.get("images", []))
             body = html.escape(f["text"]).replace("\n", "<br>")
+            if (f.get("data") or {}).get("links") and f["step"] == "geo":
+                body += "<ul>" + "".join(f"<li><a href='{html.escape(u)}' target='_blank'>{html.escape(n)}</a></li>" for n, u in f["data"]["links"].items()) + "</ul>"
             if f["step"] == "byhand":
                 body = html.escape(t("These need you: a sign-in, or they refuse automated browsers. Upload the file yourself:")) + f" <code>{html.escape(f['data']['file'])}</code><ul>" + "".join(
                     f"<li><a href='{html.escape(u)}' target='_blank'>{html.escape(n)}</a></li>" for n, u in f["data"]["links"].items()) + "</ul>"

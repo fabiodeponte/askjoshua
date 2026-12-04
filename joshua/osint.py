@@ -374,7 +374,8 @@ def open_by_hand(name: str) -> str:
     where they are signed in, and show the file in its folder, ready to drag in. Ask the user to tell you what each one says."""
     p = _file(name)
     import webbrowser
-    for n, url, _ in v.BY_HAND.values():
+    checkers = [v.BY_HAND[k] for k in ("synthid", "lens", "deepfake-o-meter", "imagewhisperer", "hive", "yandex") if k in v.BY_HAND]
+    for n, url, _ in checkers:
         webbrowser.open_new_tab(url)
         time.sleep(0.3)
     try:
@@ -386,9 +387,128 @@ def open_by_hand(name: str) -> str:
             subprocess.run(["xdg-open", str(p.parent)], timeout=10)
     except Exception:
         pass
-    return ("Opened in the user's browser: " + ", ".join(n for n, _, _ in v.BY_HAND.values()) + f". The file {p.name} is shown in its folder. "
+    return ("Opened in the user's browser: " + ", ".join(n for n, _, _ in checkers) + f". The file {p.name} is shown in its folder. "
             "Ask the user to upload it to each site and tell you the results.")
 
 
 TOOLS = [verification_services, media_fetch, media_forensics, video_keyframes, ai_detectors, watermark_check, reverse_image_search, place_time_check,
          archive_lookup, domain_lookup, account_posts, sanctions_search, company_search, aleph_search, open_by_hand]
+
+
+# ---------- origin and geolocation (methods from YLE, SVT and NPR verification trainers) ----------
+
+def crop_detail(name: str, left: float, top: float, right: float, bottom: float) -> str:
+    """Cut out one searchable detail of a picture (a tower, a sign, a shop name, a logo, a plate) and enlarge it, to search it on its own with
+    reverse_image_search: a crop finds a landmark that the whole picture doesn't. left, top, right, bottom: the box as fractions of the width
+    and height, from 0 to 1 (e.g. 0.6, 0.1, 0.9, 0.5 for the upper right)."""
+    from PIL import Image
+    p = _file(name)
+    img = Image.open(p).convert("RGB")
+    w, h = img.size
+    box = [max(0.0, min(1.0, float(x))) for x in (left, top, right, bottom)]
+    if box[2] - box[0] < 0.02 or box[3] - box[1] < 0.02:
+        return "The box is too small: give left < right and top < bottom, as fractions from 0 to 1."
+    crop = img.crop((int(box[0] * w), int(box[1] * h), int(box[2] * w), int(box[3] * h)))
+    if min(crop.size) < 600:  # enlarged so search engines see it well (it adds no detail that wasn't there)
+        k = 600 / min(crop.size)
+        crop = crop.resize((int(crop.width * k), int(crop.height * k)), Image.LANCZOS)
+    n = len(list(p.parent.glob(p.stem + "-detail-*.jpg"))) + 1
+    out = p.parent / f"{p.stem}-detail-{n}.jpg"
+    crop.save(out, quality=92)
+    return f"Saved {_rel(out)} ({crop.width}×{crop.height}). Search it with reverse_image_search, or look at it with look_at_image."
+
+
+def map_links(latitude: float, longitude: float) -> str:
+    """Links to see a place from every side: Google Maps satellite and Street View, Google Earth (3D, angles), Apple Maps, Mapillary
+    (street photos by users), OpenStreetMap, and Esri Wayback (old satellite images: seasons, light and things that have changed).
+    Give them to the user to compare with the picture."""
+    la, lo = float(latitude), float(longitude)
+    return "\n".join([
+        f"Google Maps, satellite: https://www.google.com/maps/@{la},{lo},18z/data=!3m1!1e3",
+        f"Google Street View: https://www.google.com/maps/@?api=1&map_action=pano&viewpoint={la},{lo}",
+        f"Google Earth (web, 3D): https://earth.google.com/web/@{la},{lo},300a,800d,35y,0h,60t,0r",
+        f"Apple Maps: https://maps.apple.com/?ll={la},{lo}&t=k&z=18",
+        f"Mapillary (street photos): https://www.mapillary.com/app/?lat={la}&lng={lo}&z=17",
+        f"OpenStreetMap: https://www.openstreetmap.org/#map=18/{la}/{lo}",
+        f"Esri Wayback (old satellite images): https://livingatlas.arcgis.com/wayback/#mapCenter={lo}%2C{la}%2C18",
+        "Google Earth Pro on the computer has the most historical imagery: fly to the point and match the camera's angle and height."])
+
+
+def overpass_query(query: str, max_points: int = 300) -> str:
+    """Find places that match a description in OpenStreetMap, with an Overpass QL query you write: e.g. a gravel road next to a footbridge
+    near a river, within 20 km of a town. Returns how many places match and their coordinates, saved to a file for satellite_sheet.
+    Don't narrow too much: OpenStreetMap tagging is inconsistent (a main road can be tagged as a track, a road may not 'cross' the river on the map).
+    Example: [out:json][timeout:60];(way["highway"="track"](around:20000,60.45,22.27);)->.a;way["bridge"](around:200.a);out center 300;"""
+    import requests
+    q = query.strip()
+    if "[out:json]" not in q:
+        q = "[out:json][timeout:90];" + q
+    r = requests.post("https://overpass-api.de/api/interpreter", data={"data": q}, headers=UA, timeout=180)
+    if r.status_code != 200:
+        return f"Overpass refused the query ({r.status_code}): {r.text[:400]}"
+    pts = []
+    for el in r.json().get("elements", []):
+        la, lo = el.get("lat") or (el.get("center") or {}).get("lat"), el.get("lon") or (el.get("center") or {}).get("lon")
+        if la and lo:
+            pts.append((round(la, 6), round(lo, 6), (el.get("tags") or {}).get("name", "")))
+    pts = list(dict.fromkeys(pts))[:max(1, min(int(max_points), 2000))]
+    import agent
+    out = agent._work() / f"places-{datetime.datetime.now():%H%M%S}.csv"
+    out.write_text("lat,lon,name\n" + "\n".join(f"{a},{b},{n}" for a, b, n in pts), encoding="utf-8")
+    return (f"{len(pts)} places match (saved in {_rel(out)}). " + ("Look at them all at once with satellite_sheet. " if pts else "None: loosen the query. ")
+            + "First ones: " + "; ".join(f"{a},{b}" + (f" {n}" if n else "") for a, b, n in pts[:15]))
+
+
+def satellite_sheet(points: str, zoom: int = 18) -> str:
+    """A contact sheet of satellite views, one per place, numbered with their coordinates, to scan many candidate places quickly (like
+    Bellingcat's tool). points: a .csv file from overpass_query, or "lat,lon; lat,lon; …". Up to 60 places per sheet. Satellite imagery: Esri."""
+    import io
+    import math
+    import requests
+    from PIL import Image, ImageDraw
+    import agent
+    if points.strip().endswith(".csv"):
+        rows = _file(points.strip()).read_text(encoding="utf-8").splitlines()[1:]
+        pts = [tuple(map(float, r.split(",")[:2])) for r in rows if r.strip()]
+    else:
+        pts = [tuple(map(float, p.split(",")[:2])) for p in points.replace("\n", ";").split(";") if "," in p]
+    pts = pts[:60]
+    if not pts:
+        return "No places given."
+    z, size, cols = max(12, min(int(zoom), 19)), 256, 6
+    sheet = Image.new("RGB", (cols * size, math.ceil(len(pts) / cols) * (size + 22)), "white")
+    draw = ImageDraw.Draw(sheet)
+    for i, (la, lo) in enumerate(pts):
+        n = 2 ** z
+        x, y = int((lo + 180) / 360 * n), int((1 - math.asinh(math.tan(math.radians(la))) / math.pi) / 2 * n)
+        try:
+            tile = Image.open(io.BytesIO(requests.get(f"https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+                                                      headers=UA, timeout=30).content)).convert("RGB")
+        except Exception:
+            tile = Image.new("RGB", (size, size), "#ddd")
+        cx, cy = (i % cols) * size, (i // cols) * (size + 22)
+        sheet.paste(tile, (cx, cy))
+        draw.text((cx + 4, cy + size + 4), f"{i + 1}. {la:.5f},{lo:.5f}", fill="black")
+    out = agent._work() / f"satellite-{datetime.datetime.now():%H%M%S}.jpg"
+    sheet.save(out, quality=88)
+    return (f"Sheet of {len(pts)} places: {_rel(out)} (imagery: Esri World Imagery). Look at it with look_at_image and give the user the numbers worth "
+            "checking, with map_links. Today's imagery can hide things that older images show (a different season or light): check the best ones in Esri Wayback.")
+
+
+def search_videos(query: str, max_results: int = 10) -> str:
+    """Search YouTube for videos: the original, full-length source of a clip or a sound bite (a press conference, a speech, an interview),
+    or other people's footage of the same event from other angles. Returns titles, channels, dates, lengths and links."""
+    v._need(("yt-dlp", "yt_dlp"))
+    import yt_dlp
+    n = max(1, min(int(max_results), 25))
+    with yt_dlp.YoutubeDL({"quiet": True, "extract_flat": True, "no_warnings": True}) as y:
+        info = y.extract_info(f"ytsearch{n}:{query}", download=False)
+    rows = []
+    for e in info.get("entries") or []:
+        dur = e.get("duration")
+        rows.append(f"- {e.get('title')} · {e.get('channel') or e.get('uploader') or '?'}" + (f" · {int(dur // 60)}:{int(dur % 60):02d}" if dur else "")
+                    + (f" · {e.get('upload_date')}" if e.get("upload_date") else "") + f" · https://www.youtube.com/watch?v={e.get('id')}")
+    return "\n".join(rows) or "Nothing found."
+
+
+TOOLS += [crop_detail, map_links, overpass_query, satellite_sheet, search_videos]

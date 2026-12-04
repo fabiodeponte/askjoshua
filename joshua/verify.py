@@ -583,6 +583,48 @@ def sun(lat, lon, when_utc):
     return round(math.degrees(alt), 1), round(math.degrees(az) % 360)
 
 
+def place_links(la, lo):
+    return {"Google Street View": f"https://www.google.com/maps/@?api=1&map_action=pano&viewpoint={la},{lo}",
+            "Google Maps (satellite)": f"https://www.google.com/maps/@{la},{lo},18z/data=!3m1!1e3",
+            "Google Earth (3D)": f"https://earth.google.com/web/@{la},{lo},300a,800d,35y,0h,60t,0r",
+            "Apple Maps": f"https://maps.apple.com/?ll={la},{lo}&t=k&z=18",
+            "Mapillary (street photos)": f"https://www.mapillary.com/app/?lat={la}&lng={lo}&z=17",
+            "Esri Wayback (old satellite images)": f"https://livingatlas.arcgis.com/wayback/#mapCenter={lo}%2C{la}%2C18"}
+
+
+DETAILS = {"type": "object", "properties": {"details": {"type": "array", "items": {"type": "object", "properties": {
+    "what": {"type": "string"}, "left": {"type": "number"}, "top": {"type": "number"}, "right": {"type": "number"}, "bottom": {"type": "number"}},
+    "required": ["what", "left", "top", "right", "bottom"]}}}, "required": ["details"]}
+
+
+def details(llm, image, folder):
+    """The searchable details of a picture (a tower, a shop sign, a logo, a street name, a plate), each cut out and enlarged: searched on
+    their own, they find a place that the whole picture doesn't (the method of YLE's and SVT's verification teams)."""
+    from PIL import Image
+    got = llm.json("Find up to 3 small details in this picture that could reveal where it was taken if searched on their own: a distinctive "
+                   "building or tower, a shop name or a social media link on a window, a street name or road sign, a logo, a number plate, a "
+                   "monument. For each, say what it is and give its box as fractions of the width and height (0 to 1). None: an empty list.",
+                   DETAILS, [image])
+    img = Image.open(image).convert("RGB")
+    w, h = img.size
+    out = []
+    for n, d in enumerate(got.get("details", [])[:3], 1):
+        try:
+            box = [max(0.0, min(1.0, float(d[k]))) for k in ("left", "top", "right", "bottom")]
+            if box[2] - box[0] < 0.02 or box[3] - box[1] < 0.02:
+                continue
+            crop = img.crop((int(box[0] * w), int(box[1] * h), int(box[2] * w), int(box[3] * h)))
+            if min(crop.size) < 500:
+                k = 500 / min(crop.size)
+                crop = crop.resize((int(crop.width * k), int(crop.height * k)), Image.LANCZOS)
+            f = pathlib.Path(folder) / f"detail-{n}.jpg"
+            crop.save(f, quality=92)
+            out.append((d.get("what", ""), f))
+        except Exception:
+            continue
+    return out
+
+
 def world(llm, claim, parsed, seen, page, search):
     """Does the world agree with the claim: the place, the season and weather, the sun, the event, the posting date."""
     out = []
@@ -601,6 +643,8 @@ def world(llm, claim, parsed, seen, page, search):
                           "Do the clues fit that place, contradict it, or say nothing either way? Be concrete (language, plates, driving side, architecture, landscape).",
                           {"type": "object", "properties": {"fits": {"type": "string", "enum": ["fits", "contradicts", "unclear"]}, "why": {"type": "string"}}, "required": ["fits", "why"]})
         out.append(finding("world", "Does the place match?", f"Claimed: {name}. {judged.get('why', '')}", {"fits": "real", "contradicts": "fake"}.get(judged.get("fits"), "info"), data={"lat": lat, "lon": lon}))
+        out.append(finding("geo", "See the place", "Compare the picture with the place from every side: Street View, satellite, 3D, and older satellite images "
+                           "(another season or light can show what today's image hides).", data={"links": place_links(lat, lon)}))
     if where and re.match(r"\d{4}-\d{2}-\d{2}$", day or ""):
         lat, lon, name = where
         try:
@@ -703,6 +747,10 @@ BY_HAND = {  # these need you: a sign-in Joshua must not do, or a site that refu
     "imagewhisperer": ("Image Whisperer", "https://imagewhisperer.org/", "sign in with your email: 2 free checks a day"),
     "hive": ("Hive", "https://hivemoderation.com/ai-generated-content-detection", "the free tool is behind their demo page or an account"),
     "yandex": ("Yandex images", "https://yandex.com/images/", "often unreachable or with certificate errors from Europe"),
+    "earthpro": ("Google Earth Pro (desktop)", "https://www.google.com/earth/about/versions/", "historical imagery; fly in and match the camera's angle and height"),
+    "overpass": ("Overpass Turbo (OpenStreetMap search)", "https://overpass-turbo.eu", "find every place with given features (a gravel road by a footbridge…): the Verification desk writes the query"),
+    "ebu": ("EBU News Exchange", "https://eurovisionnews.ebu.ch/news-exchange", "original footage of press conferences and leaders from 50 broadcasters; needs your own account"),
+    "voice": ("AI voice detectors", "https://aivoicedetector.com/", "also diopter.ai/voice-detector and voiceaichecker.com; they give a probability, not proof"),
 }
 REVERSE = ("tineye", "bing")
 BLOCKED = re.compile(r"(sign in|log in|captcha|verify you are human|i'm not a robot|accedi|unusual traffic)", re.I)
@@ -912,6 +960,16 @@ def run(answers, folder, llm, search, progress=lambda step, text: None):
     except Exception as e:
         add(finding("look", "Visual inconsistencies", f"The vision model couldn't look: {e}. Choose a model that can see images.", "error"))
 
+    progress("geo", "Details that could show the place")
+    try:
+        found = details(llm, images[0] if case["kind"] == "video" else media, folder)
+        case["details"] = [(w, str(f)) for w, f in found]
+        if found:
+            add(finding("geo", "Details to search", "Searched on their own, these can find the place: "
+                        + "; ".join(f"{i}. {w}" for i, (w, _) in enumerate(found, 1)) + ". Search them in Google Lens too, by hand.", images=[f for _, f in found]))
+    except Exception as e:
+        add(finding("geo", "Details to search", f"Couldn't pick out details: {e}", "error"))
+
     if answers.get("transcribe") and case["kind"] == "video":
         progress("audio", "Transcribing the audio")
         try:
@@ -956,6 +1014,14 @@ def run(answers, folder, llm, search, progress=lambda step, text: None):
                              if g.get("weight") != "fake" else " The result held."))
                 g["weight"] = "edit" if g.get("weight") != "fake" else "fake"
                 add(g)
+
+    if answers.get("upload") and "bing" in answers.get("services", []):
+        for i, (what, f) in enumerate(case.get("details", [])[:3], 1):
+            progress("online", f"Bing visual search, detail {i}")
+            g = safe("online", online_check, llm, "bing", pathlib.Path(f), folder)
+            g["title"] = f"Bing visual search · detail {i} ({what[:40]})"
+            g["step"] = "geo"
+            add(g)
 
     add(finding("byhand", "Check by hand", "These need you (a sign-in, or they refuse automated browsers). Upload the file yourself: " + str(media) + "\n"
                 + "\n".join(f"{n}: {u} ({why})" for n, u, why in BY_HAND.values() if case["kind"] == "image" or n not in ("Google Lens", "Yandex images")),

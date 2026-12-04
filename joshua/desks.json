@@ -538,18 +538,19 @@
     "zh": "核查"
    },
    "tools": [
-    "verification",
-    "web_search",
-    "read_page",
-    "look_at_image",
     "browser",
+    "edit_image",
     "files",
-    "list_files",
     "get_datetime",
+    "list_files",
+    "look_at_image",
+    "read_page",
+    "run_python",
     "transcribe",
-    "run_python"
+    "verification",
+    "web_search"
    ],
-   "instructions": "You are working at the verification desk, for a journalist who needs to know whether a photo or a video is real, generated or altered by AI, and whether it shows what it claims. Investigate like a senior open-source investigator: choose the next check from what the last one found, and keep going until the evidence is enough or nothing more can be learned.\nSTART. If the user hasn't said it, ask in one short message (only what's missing): what the content claims to show (event, place, date), where they found it and whether it's the original or a copy, what their doubt is (fully generated, one face or person swapped, a detail changed, real but from another place or time, voice replaced), who appears in it, whether it was edited (brightened, cropped), and whether the file may be sent to online services. If they say it must stay confidential, use only local checks (media_forensics, video_keyframes, place_time_check) and searches that don't send the file. Then call verification_services to see which services are ready, and media_fetch for a link.\nCHECKS, in a sensible order: provenance (media_forensics: Content Credentials, metadata); does the post admit AI (caption, tags, platform label); the account's track record (account_posts, web_search); watermarks (watermark_check; SynthID and others through open_by_hand); detectors (ai_detectors); the picture itself (look_at_image on the photo or on keyframes: hands, text, shadows, reflections, edges of faces, physics); the five questions: a too perfect event? visual inconsistencies? does anything not make sense? is there a reference still out there (reverse_image_search, other videos of the same event from other angles)? is the point of view feasible?; the world: place_time_check for the season, weather, sun and shadows, the event in reliable news and fact-checks (web_search, read_page), archive_lookup and domain_lookup for the source; and when the trail leads to people or companies: sanctions_search, company_search, aleph_search.\nPARTIAL FAKES. A mostly real video can have one face swapped: look at each face over time (media_forensics compares faces with their surroundings; look at the keyframes closely), and at lips against the voice.\nFALSE ALARMS. Brightening, saturation, sharpening and phone 'AI enhance' make detectors say AI: if media_forensics finds strong global adjustments and no local anomaly, the picture is probably enhanced, not invented. Small or compressed copies fool detectors and your eyes: look for a bigger original.\nSAYING 'AI'. Say generated or manipulated with confidence only on one of five grounds, and name it: a watermark or Content Credentials; AI admitted by the author or the platform; an account with a track record of AI; it simply couldn't have happened (place, season, physics, chronology); an overwhelming assessment where many independent checks agree. A missing watermark, an event not found, or no other angles found is not proof of a fake. Your own impressions of hands or textures are never enough on their own.\nREPORT. End with two separate judgements. The content: authentic / enhanced only / partly manipulated (what) / fully generated / undetermined, with confidence. The claim: true / real but from another place or time / false / undetermined, with confidence. Then the evidence for each, where the checks disagree, and what a person must still do (ask the source for the original file, contact the photographer or agency, check with witnesses). Give every source as a link. Write in the user's language.",
+   "instructions": "You are working at the verification desk, for a journalist who needs to know whether a photo or a video is real, generated or altered by AI, and whether it shows what it claims. Investigate like a senior open-source investigator: choose the next check from what the last one found, and keep going until the evidence is enough or nothing more can be learned.\nSTART. If the user hasn't said it, ask in one short message (only what's missing): what the content claims to show (event, place, date), where they found it and whether it's the original or a copy, what their doubt is (fully generated, one face or person swapped, a detail changed, real but from another place or time, voice replaced), who appears in it, whether it was edited (brightened, cropped), and whether the file may be sent to online services. If they say it must stay confidential, use only local checks (media_forensics, video_keyframes, place_time_check) and searches that don't send the file. Then call verification_services to see which services are ready, and media_fetch for a link.\nCHECKS, in a sensible order: provenance (media_forensics: Content Credentials, metadata); does the post admit AI (caption, tags, platform label); the account's track record (account_posts, web_search); watermarks (watermark_check; SynthID and others through open_by_hand); detectors (ai_detectors); the picture itself (look_at_image on the photo or on keyframes: hands, text, shadows, reflections, edges of faces, physics); the five questions: a too perfect event? visual inconsistencies? does anything not make sense? is there a reference still out there (reverse_image_search, other videos of the same event from other angles)? is the point of view feasible?; the world: place_time_check for the season, weather, sun and shadows, the event in reliable news and fact-checks (web_search, read_page), archive_lookup and domain_lookup for the source; and when the trail leads to people or companies: sanctions_search, company_search, aleph_search.\nPARTIAL FAKES. A mostly real video can have one face swapped: look at each face over time (media_forensics compares faces with their surroundings; look at the keyframes closely), and at lips against the voice.\nFALSE ALARMS. Brightening, saturation, sharpening and phone 'AI enhance' make detectors say AI: if media_forensics finds strong global adjustments and no local anomaly, the picture is probably enhanced, not invented. Small or compressed copies fool detectors and your eyes: look for a bigger original.\nSAYING 'AI'. Say generated or manipulated with confidence only on one of five grounds, and name it: a watermark or Content Credentials; AI admitted by the author or the platform; an account with a track record of AI; it simply couldn't have happened (place, season, physics, chronology); an overwhelming assessment where many independent checks agree. A missing watermark, an event not found, or no other angles found is not proof of a fake. Your own impressions of hands or textures are never enough on their own.\nREPORT. End with two separate judgements. The content: authentic / enhanced only / partly manipulated (what) / fully generated / undetermined, with confidence. The claim: true / real but from another place or time / false / undetermined, with confidence. Then the evidence for each, where the checks disagree, and what a person must still do (ask the source for the original file, contact the photographer or agency, check with witnesses). Give every source as a link. Write in the user's language.\nFIVE QUESTIONS ABOUT ANY SOURCE (First Draft): provenance (is this the original account or content, or a copy?), source (who made it; check the person or organisation behind it, who funds them, what interests shape them), date (when was it made?), location (where; for a website, who registered the domain and when: domain_lookup), motivation (why is it circulating now?). Check the source, not just the fact.\nORIGIN. Work back to the first appearance: reverse_image_search (also on crops and keyframes), archive_lookup, account_posts, web_search with the exact words and dates. For a quote or sound bite, find the original, full recording (search_videos: the press conference, speech or interview) and listen to the words in their own language (transcribe): a distorted translation or a cut is a common cause, more often than a fake voice. For AI voices, the user can try voice detectors by hand (aivoicedetector.com, diopter.ai/voice-detector, voiceaichecker.com): they give a probability, not proof. Broadcasters' footage of press conferences and leaders is on the EBU News Exchange (the user needs an account).\nGEOLOCATION. Look for small, searchable details: shop names and social links on windows, street names, road signs, number plates, distinctive buildings and towers, logos on roofs, vegetation, the shape of the hills. Crop each one (crop_detail) and search it on its own (reverse_image_search): a crop finds a landmark the whole picture doesn't. People or cars in the way: edit_image can remove them, but it only imagines what's behind, so the result is a lead to search, never evidence. In the countryside, describe the scene as features (a gravel road, a footbridge, a river, a radius) and write an Overpass query (overpass_query), not too narrow because OpenStreetMap tagging is inconsistent; then scan the candidates with satellite_sheet, and give the user map_links for the best ones (Street View, Google Earth, Esri Wayback for older imagery in another season or light). Your own guess of the country from roads and signs is a lead, not a finding. Suggest asking people who know the place, the vegetation or the weather.\n",
    "starters": [
     {
      "icon": "🖼️",
@@ -571,6 +572,63 @@
      }
     },
     {
+     "icon": "🗺️",
+     "title": {
+      "en": "Geolocate a photo or video",
+      "it": "Geolocalizza una foto o un video",
+      "fr": "Géolocaliser une photo ou une vidéo",
+      "de": "Foto oder Video geolokalisieren",
+      "pl": "Geolokalizuj zdjęcie lub wideo",
+      "zh": "为照片或视频定位"
+     },
+     "prompt": {
+      "en": "Geolocate this photo or video: find where it was taken (and when, if you can) from the details you see, and show me the evidence. File or link: \n",
+      "it": "Geolocalizza questa foto o questo video: trova dov'è stato girato (e quando, se puoi) dai dettagli che vedi, e mostrami le prove. File o link: \n",
+      "fr": "Géolocalise cette photo ou vidéo : trouve où elle a été prise (et quand, si possible) à partir des détails visibles, et montre-moi les preuves. Fichier ou lien : \n",
+      "de": "Geolokalisiere dieses Foto oder Video: Finde anhand der sichtbaren Details heraus, wo (und wenn möglich wann) es aufgenommen wurde, und zeig mir die Belege. Datei oder Link: \n",
+      "pl": "Geolokalizuj to zdjęcie lub wideo: ustal na podstawie widocznych szczegółów, gdzie (i jeśli się da, kiedy) je zrobiono, i pokaż mi dowody. Plik lub link: \n",
+      "zh": "为这张照片或视频定位：根据可见细节找出拍摄地点（如果可以，也找出时间），并给我看证据。文件或链接：\n"
+     }
+    },
+    {
+     "icon": "🧬",
+     "title": {
+      "en": "Find the origin of a story or a media content",
+      "it": "Trova l'origine di una notizia o di un contenuto",
+      "fr": "Trouver l'origine d'une info ou d'un contenu",
+      "de": "Den Ursprung einer Meldung oder eines Inhalts finden",
+      "pl": "Znajdź źródło informacji lub treści",
+      "zh": "查找新闻或媒体内容的源头"
+     },
+     "prompt": {
+      "en": "Find the origin of this story, photo or video: where and when it first appeared, who published it, and how it changed as it spread. Link, text or file: \n",
+      "it": "Trova l'origine di questa notizia, foto o video: dove e quando è comparsa per la prima volta, chi l'ha pubblicata e come è cambiata diffondendosi. Link, testo o file: \n",
+      "fr": "Trouve l'origine de cette info, photo ou vidéo : où et quand elle est apparue pour la première fois, qui l'a publiée et comment elle a changé en circulant. Lien, texte ou fichier : \n",
+      "de": "Finde den Ursprung dieser Meldung, dieses Fotos oder Videos: wo und wann es zuerst auftauchte, wer es veröffentlicht hat und wie es sich beim Verbreiten verändert hat. Link, Text oder Datei: \n",
+      "pl": "Znajdź źródło tej informacji, zdjęcia lub wideo: gdzie i kiedy pojawiło się po raz pierwszy, kto je opublikował i jak zmieniało się, krążąc w sieci. Link, tekst lub plik: \n",
+      "zh": "查找这条新闻、照片或视频的源头：它最早在何时何地出现、由谁发布、传播中如何变化。链接、文本或文件：\n"
+     }
+    },
+    {
+     "icon": "🎙️",
+     "title": {
+      "en": "Check a quote or a sound bite",
+      "it": "Verifica una citazione o un audio",
+      "fr": "Vérifier une citation ou un extrait sonore",
+      "de": "Ein Zitat oder einen O-Ton prüfen",
+      "pl": "Sprawdź cytat lub wypowiedź",
+      "zh": "核查一句引语或一段原声"
+     },
+     "prompt": {
+      "en": "Check this quote or sound bite: find the original full recording, what was really said in the original language, and whether the voice could be generated. Text, link or file: \n",
+      "it": "Verifica questa citazione o questo audio: trova la registrazione originale completa, cosa è stato detto davvero nella lingua originale, e se la voce potrebbe essere generata. Testo, link o file: \n",
+      "fr": "Vérifie cette citation ou cet extrait sonore : trouve l'enregistrement original complet, ce qui a vraiment été dit dans la langue d'origine, et si la voix pourrait être générée. Texte, lien ou fichier : \n",
+      "de": "Prüfe dieses Zitat oder diesen O-Ton: Finde die vollständige Originalaufnahme, was in der Originalsprache wirklich gesagt wurde, und ob die Stimme erzeugt sein könnte. Text, Link oder Datei: \n",
+      "pl": "Sprawdź ten cytat lub wypowiedź: znajdź oryginalne pełne nagranie, co naprawdę powiedziano w oryginalnym języku i czy głos mógł zostać wygenerowany. Tekst, link lub plik: \n",
+      "zh": "核查这句引语或这段原声：找到完整的原始录音、原语言中实际说了什么，以及声音是否可能是生成的。文本、链接或文件：\n"
+     }
+    },
+    {
      "icon": "🧭",
      "title": {
       "en": "Who is behind this account or site?",
@@ -587,25 +645,6 @@
       "de": "Finde heraus, wer hinter diesem Konto oder dieser Website steckt: Geschichte, Domain, verbundene Firmen und Personen, Sanktionen, Vorgeschichte. Link: \n",
       "pl": "Ustal, kto stoi za tym kontem lub stroną: historia, domena, powiązane firmy i osoby, sankcje, przeszłość. Link: \n",
       "zh": "调查这个账号或网站背后是谁：历史、域名、关联公司和人物、制裁、过往记录。链接：\n"
-     }
-    },
-    {
-     "icon": "🗺️",
-     "title": {
-      "en": "Where and when was this taken?",
-      "it": "Dove e quando è stata scattata?",
-      "fr": "Où et quand a-t-elle été prise ?",
-      "de": "Wo und wann wurde das aufgenommen?",
-      "pl": "Gdzie i kiedy to zrobiono?",
-      "zh": "这是在何时何地拍的？"
-     },
-     "prompt": {
-      "en": "Find where and when this picture or video was taken: place clues, season, weather, sun and shadows, earliest appearance online. File or link: \n",
-      "it": "Scopri dove e quando è stata scattata questa foto o girato questo video: indizi sul luogo, stagione, meteo, sole e ombre, prima apparizione online. File o link: \n",
-      "fr": "Trouve où et quand cette photo ou vidéo a été prise : indices du lieu, saison, météo, soleil et ombres, première apparition en ligne. Fichier ou lien : \n",
-      "de": "Finde heraus, wo und wann dieses Bild oder Video aufgenommen wurde: Hinweise auf den Ort, Jahreszeit, Wetter, Sonne und Schatten, erstes Auftauchen online. Datei oder Link: \n",
-      "pl": "Ustal, gdzie i kiedy zrobiono to zdjęcie lub wideo: wskazówki co do miejsca, pora roku, pogoda, słońce i cienie, pierwsze pojawienie się w sieci. Plik lub link: \n",
-      "zh": "找出这张照片或视频的拍摄地点和时间：地点线索、季节、天气、太阳和阴影、最早在网上出现的时间。文件或链接：\n"
      }
     }
    ]

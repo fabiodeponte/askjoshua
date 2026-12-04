@@ -1337,5 +1337,9 @@
  "Joshua stops half a minute after the last window closes, once it has finished what it's doing. Off: it keeps running in the background, ready for scheduled tasks, messages from your phone and access from your other devices.": "最后一个窗口关闭半分钟后、手头工作完成时，Joshua 会停止。关闭此项：它会在后台继续运行，随时执行计划任务、接收手机消息并供你的其他设备访问。",
  "Start Joshua when I log in": "登录时启动 Joshua",
  "Useful if you use scheduled tasks or the messaging apps: they work only while Joshua is running. Joshua then waits in the background without opening a window; with the option above on, it stops the first time you open and close its window.": "如果你使用计划任务或聊天应用，这会很有用：只有 Joshua 运行时它们才能工作。Joshua 会在后台等待，不打开窗口；若上面的选项开启，你第一次打开并关闭它的窗口后它就会停止。",
- "Saved: it applies from your next login.": "已保存：下次登录时生效。"
+ "Saved: it applies from your next login.": "已保存：下次登录时生效。",
+ "Where it was taken": "拍摄地点",
+ "Details that could show the place": "可能透露地点的细节",
+ "See the place": "查看该地点",
+ "Details to search": "可搜索的细节"
 }

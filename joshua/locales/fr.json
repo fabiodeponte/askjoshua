@@ -1337,5 +1337,9 @@
  "Joshua stops half a minute after the last window closes, once it has finished what it's doing. Off: it keeps running in the background, ready for scheduled tasks, messages from your phone and access from your other devices.": "Joshua s'arrête une demi-minute après la fermeture de la dernière fenêtre, une fois son travail terminé. Désactivé : il reste actif en arrière-plan, prêt pour les tâches planifiées, les messages depuis votre téléphone et l'accès depuis vos autres appareils.",
  "Start Joshua when I log in": "Démarrer Joshua à l'ouverture de session",
  "Useful if you use scheduled tasks or the messaging apps: they work only while Joshua is running. Joshua then waits in the background without opening a window; with the option above on, it stops the first time you open and close its window.": "Utile si vous utilisez les tâches planifiées ou les messageries : elles ne fonctionnent que lorsque Joshua tourne. Joshua attend alors en arrière-plan sans ouvrir de fenêtre ; avec l'option ci-dessus activée, il s'arrête la première fois que vous ouvrez et fermez sa fenêtre.",
- "Saved: it applies from your next login.": "Enregistré : effectif à la prochaine ouverture de session."
+ "Saved: it applies from your next login.": "Enregistré : effectif à la prochaine ouverture de session.",
+ "Where it was taken": "Où cela a été pris",
+ "Details that could show the place": "Détails qui pourraient révéler le lieu",
+ "See the place": "Voir le lieu",
+ "Details to search": "Détails à rechercher"
 }
