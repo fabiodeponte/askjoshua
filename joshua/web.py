@@ -1431,8 +1431,10 @@ def agent_turn(msgs, shown, toolset, model, thinking, stop, called, limit=25):
             # then that text is the answer, shown as one, not folded away among the steps
             content, live = thought.strip(), [{"role": "assistant", "content": thought.strip()}]
         if not calls and not last and content:  # a call written in the text instead of made: make it
-            calls, content = toolfix.from_text(content, toolset)
-            live = [x for x in live if x.get("content") != raw] + ([{"role": "assistant", "content": content}] if content and calls else [])
+            found, rest = toolfix.from_text(content, toolset)
+            if found:  # the text without the call stays as what Joshua said
+                live = [x for x in live if x.get("content") != content] + ([{"role": "assistant", "content": rest}] if rest else [])
+                calls, content = found, rest
         calls = [toolfix.fix(toolset, n, a) for n, a in calls]  # (name, arguments, error): misspelt names, wrong arguments, placeholders
         shown += live
         msgs.append({"role": "assistant", "content": content, "tool_calls": [{"function": {"name": n, "arguments": a}} for n, a, _ in calls]})
