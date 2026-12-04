@@ -1331,5 +1331,11 @@
  "App password": "App-Passwort",
  "Pairing code": "Kopplungscode",
  "Paired": "Gekoppelt",
- "Status": "Status"
+ "Status": "Status",
+ "Starting and stopping": "Starten und Beenden",
+ "Stop Joshua when I close its window": "Joshua beenden, wenn ich sein Fenster schließe",
+ "Joshua stops half a minute after the last window closes, once it has finished what it's doing. Off: it keeps running in the background, ready for scheduled tasks, messages from your phone and access from your other devices.": "Joshua beendet sich eine halbe Minute nach dem Schließen des letzten Fensters, sobald es fertig ist. Aus: Es läuft im Hintergrund weiter, bereit für geplante Aufgaben, Nachrichten vom Handy und den Zugriff von deinen anderen Geräten.",
+ "Start Joshua when I log in": "Joshua beim Anmelden starten",
+ "Useful if you use scheduled tasks or the messaging apps: they work only while Joshua is running. Joshua then waits in the background without opening a window; with the option above on, it stops the first time you open and close its window.": "Nützlich, wenn du geplante Aufgaben oder die Messenger-Apps nutzt: Sie funktionieren nur, solange Joshua läuft. Joshua wartet dann im Hintergrund, ohne ein Fenster zu öffnen; mit der Option oben beendet es sich, wenn du sein Fenster zum ersten Mal öffnest und schließt.",
+ "Saved: it applies from your next login.": "Gespeichert: gilt ab der nächsten Anmeldung."
 }

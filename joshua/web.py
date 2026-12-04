@@ -6,7 +6,7 @@ import copy, hashlib, html, inspect, json, os, pathlib, platform, re, secrets, s
 from concurrent.futures import ThreadPoolExecutor, wait
 from itertools import zip_longest
 import gradio as gr, ollama
-import agent, apple, browser, hfcache, mcpclient, messaging, toolfix, desks, podcast_ui, skills, verify_ui, factcheck, falken, monitor, providers, ranking, reader, remote, scratch, teams, tune_ui
+import agent, apple, browser, hfcache, mcpclient, messaging, startup, toolfix, desks, podcast_ui, skills, verify_ui, factcheck, falken, monitor, providers, ranking, reader, remote, scratch, teams, tune_ui
 from i18n import t, LANG, LANGS
 import i18n
 tr = t  # the same, for functions where t is a scheduled task
@@ -859,6 +859,11 @@ def _settings(key, default, value=None):
 
 
 PORT = int(os.environ.get("GRADIO_SERVER_PORT", 7860))
+
+
+def close_stops_setting(value=None):
+    """Whether closing Joshua's window also stops Joshua (on unless you turn it off)."""
+    return _settings("close_stops", True, None if value is None else bool(value))
 
 
 def remote_setting(value=None):
@@ -4809,7 +4814,7 @@ with gr.Blocks(title="Joshua", fill_width=True) as demo:
                 gr.HTML("<div id='schedtitle'>" + t("Settings") + "</div>")
                 set_back = gr.Button("← " + t("Back to chat"), size="sm", scale=0, min_width=160, elem_classes="backbtn")
             gr.HTML("<nav class='pagenav'><span class='pnlab'>" + t("On this page:") + "</span>" + "".join(f"<a href='#' onclick=\"document.getElementById('{z}').scrollIntoView({{behavior: 'smooth'}}); return false\">{html.escape(lab)}</a>"
-                                                       for z, lab in (("szlook", t("Appearance")), ("szvoice", t("Voice")), ("sztools", t("Tools")), ("szverify", t("Verification services")), ("szmcp", t("MCP servers")), ("szmsg", t("Messaging apps")), ("szdesks", t("Desks")), ("szremote", t("Access from anywhere")), ("szcode", t("Running code")), ("szlog", t("Log")), ("szapi", "API"))) + "</nav>")
+                                                       for z, lab in (("szlook", t("Appearance")), ("szvoice", t("Voice")), ("sztools", t("Tools")), ("szverify", t("Verification services")), ("szmcp", t("MCP servers")), ("szmsg", t("Messaging apps")), ("szdesks", t("Desks")), ("szstart", t("Starting and stopping")), ("szremote", t("Access from anywhere")), ("szcode", t("Running code")), ("szlog", t("Log")), ("szapi", "API"))) + "</nav>")
             with gr.Column(elem_classes=["mzone", "mz0"], elem_id="szlook"):
                 gr.HTML("<h2 class='msec'>" + t("Appearance") + "</h2>")
                 screen = gr.Radio([(t("Paper"), "modern-paper"), (t("Paper night"), "modern-paper-night"), (t("Novel"), "novel"), (t("Black"), "black"), (t("Green"), "green"), (t("Amber"), "amber")], value="modern-paper", label=t("Theme"), elem_id="screen")
@@ -4885,6 +4890,13 @@ with gr.Blocks(title="Joshua", fill_width=True) as demo:
                 with gr.Row(visible=bool(desks.hidden())) as dk_hiddenrow:
                     dk_hidden = gr.Dropdown(choices=hidden_desk_choices(), value=None, label=t("Removed desks"), scale=3)
                     dk_back = gr.Button(t("Bring it back"), size="sm", scale=0, min_width=160)
+            with gr.Column(elem_classes=["mzone", "mz0"], elem_id="szstart"):
+                gr.HTML("<h2 class='msec'>" + t("Starting and stopping") + "</h2>")
+                close_stops = gr.Checkbox(close_stops_setting(), label=t("Stop Joshua when I close its window"),
+                                          info=t("Joshua stops half a minute after the last window closes, once it has finished what it's doing. Off: it keeps running in the background, ready for scheduled tasks, messages from your phone and access from your other devices."))
+                login_start = gr.Checkbox(startup.at_login(), label=t("Start Joshua when I log in"),
+                                          info=t("Useful if you use scheduled tasks or the messaging apps: they work only while Joshua is running. Joshua then waits in the background without opening a window; with the option above on, it stops the first time you open and close its window."))
+                start_msg = gr.HTML("")
             with gr.Column(elem_classes=["mzone", "mz0"], elem_id="szremote"):
                 gr.HTML("<h2 class='msec'>" + t("Access from anywhere") + "</h2><div class='msub'>" + t("Use Joshua from your other computers, phone or tablet, wherever you are, through Tailscale: a free app that links your own devices in a private network. Nothing is opened to the internet.") + "</div>")
                 remote_on = gr.Checkbox(remote_setting(), label=t("Let my devices on Tailscale reach Joshua"))
@@ -5231,6 +5243,14 @@ with gr.Blocks(title="Joshua", fill_width=True) as demo:
 
     mcp_save.click(mcp_save_fn, mcp_text, [mcp_status, mcp_msg])
     mcp_check.click(lambda: (mcpclient.status_html(), ""), None, [mcp_status, mcp_msg], show_progress="hidden")
+    close_stops.change(lambda v: (close_stops_setting(v), "")[1], close_stops, start_msg, show_progress="hidden")
+
+    def login_switch(on):
+        err = startup.set_at_login(on)
+        return gr.Checkbox(value=startup.at_login()), ("<div class='cloudstat'>" + html.escape(t(err)) + "</div>" if err else
+                                                       "<div class='cloudstat'>" + t("Saved: it applies from your next login.") + "</div>")
+
+    login_start.change(login_switch, login_start, [login_start, start_msg], show_progress="hidden")
     vk_pick.change(lambda k: gr.Textbox(info=osint.SERVICES[k][2], value=""), vk_pick, vk_key, show_progress="hidden")
     vk_save.click(lambda k, key: (osint.set_key(k, key or ""), osint_keys_html(), "")[1:], [vk_pick, vk_key], [vk_list, vk_key], show_progress="hidden")
     k_add.click(keys_add, [k_provider, k_pick], [model, k_status]).then(lambda: (closed_html(), cloud_catalog()[1]), outputs=[closed_list, cloud_list], show_progress="hidden")
@@ -5830,4 +5850,15 @@ FONT_HEAD = "<style>" + "".join(f"@font-face {{font-family: '{family}'; src: url
                                                                     ("Figtree", "Figtree.woff2", "300 900", "normal"), ("Figtree", "Figtree-Italic.woff2", "300 900", "italic"),
                                                                     ("Newsreader", "Newsreader.woff2", "200 800", "normal"), ("IBM Plex Mono", "IBMPlexMono-Regular.woff2", "400", "normal"),
                                                                     ("IBM Plex Mono", "IBMPlexMono-SemiBold.woff2", "600", "normal"), ("IBM Plex Sans", "IBMPlexSans.woff2", "100 700", "normal")]) + "</style>"
-demo.launch(**LAUNCH_EXTRA, inbrowser=not (SERVICE or os.environ.get("JOSHUA_NO_OPEN")), favicon_path=str(ICON), allowed_paths=[str(ROOT), str(ICON), str(FONTS), str(pathlib.Path.home())], css=CSS, theme=THEME, head=APP_HEAD + ICON_HEAD + FONT_HEAD)
+demo.launch(**LAUNCH_EXTRA, inbrowser=not (SERVICE or os.environ.get("JOSHUA_NO_OPEN")), favicon_path=str(ICON), allowed_paths=[str(ROOT), str(ICON), str(FONTS), str(pathlib.Path.home())], css=CSS, theme=THEME,
+            head=APP_HEAD + ICON_HEAD + FONT_HEAD + startup.PAGE_JS, prevent_thread_lock=True)
+# closing the last window stops Joshua (Settings → Starting and stopping), never in the middle of a job
+def working():
+    """A chat answering, a model training or a picture being drawn: closing the window then doesn't stop Joshua until it's done."""
+    if any(j.running for j in list(JOBS.values())):
+        return True
+    return not agent.WIN and subprocess.run(["pgrep", "-f", "scratch_job|mlx_lm|convert_hf|finetune|imagegen.py"], capture_output=True).returncode == 0
+
+
+startup.attach(demo.app, close_stops_setting, working)
+demo.block_thread()
