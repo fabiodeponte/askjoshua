@@ -46,11 +46,23 @@ PY
   fi
 elif command -v apache2 >/dev/null; then
   sudo a2enmod proxy proxy_http >/dev/null
-  CONF=$(sudo grep -rl "ask.joshua.earth" /etc/apache2/sites-enabled 2>/dev/null | grep -i ssl | head -1 || sudo grep -rl "ask.joshua.earth" /etc/apache2/sites-enabled | head -1)
+  CONF=$(sudo grep -rl "ServerName ask.joshua.earth" /etc/apache2/sites-enabled | head -1)
   if [ -n "$CONF" ] && ! sudo grep -q "/skills/submit" "$CONF"; then
     sudo cp "$CONF" "$CONF.bak-skills"
-    sudo sed -i '0,/ServerName ask.joshua.earth/s||ServerName ask.joshua.earth\n    ProxyPass /skills/submit http://127.0.0.1:8765/skills/submit\n    ProxyPassReverse /skills/submit http://127.0.0.1:8765/skills/submit|' "$CONF"
-    sudo apache2ctl configtest && sudo systemctl reload apache2 && echo "✓ apache passes /skills/submit to the receiver (backup: $CONF.bak-skills)"
+    # inside the https block (*:443) of ask.joshua.earth, right after its ServerName
+    sudo python3 - "$CONF" <<'PY2'
+import re, sys
+p = sys.argv[1]; s = open(p).read()
+m = re.search(r"<VirtualHost \*:443>.*?ServerName ask\.joshua\.earth[^\n]*\n", s, re.S)
+if not m: sys.exit("no https block for ask.joshua.earth")
+add = "    ProxyPass /skills/submit http://127.0.0.1:8765/skills/submit\n    ProxyPassReverse /skills/submit http://127.0.0.1:8765/skills/submit\n"
+open(p, "w").write(s[:m.end()] + add + s[m.end():])
+PY2
+    if sudo apache2ctl configtest; then
+      sudo systemctl reload apache2 && echo "✓ apache passes /skills/submit to the receiver (backup: $CONF.bak-skills)"
+    else
+      sudo cp "$CONF.bak-skills" "$CONF" && echo "✗ apache didn't accept the change: the old settings are back, nothing changed"
+    fi
   else
     echo "apache: add inside the VirtualHost of ask.joshua.earth:  ProxyPass /skills/submit http://127.0.0.1:8765/skills/submit"
   fi
