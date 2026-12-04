@@ -2232,7 +2232,8 @@ def send(message, cid, model, thinking, goal, rounds, net, timeout, swarm, agent
         msgs[0] = system
     else:
         msgs.insert(0, system)
-    note = f"\n\n(Files saved in the workspace: {', '.join(names)})" if names else ""
+    note = (f"\n\n(Files saved in the workspace: {', '.join(names)}. Pass these names to the tools exactly as written: "
+            "they are in the workspace, the current folder \".\"; don't look for them elsewhere.)") if names else ""
     msgs.append({"role": "user", "content": ("GOAL: " if goal else "") + text + note, "images": images})
     pool = [model] + [m for m in dict.fromkeys(resolve(v, thinking) for _, v in models()) if m != model and (cloud or not is_cloud(m))]  # "Automatic": a local chat never borrows a cloud model
     auto = iter(pool * TEAM)

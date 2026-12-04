@@ -7,7 +7,7 @@ import inspect
 import json
 import re
 
-PLACEHOLDER = re.compile(r"^\W*$")  # only dots, spaces, punctuation: "...", "", "…"
+PLACEHOLDER = re.compile(r"^\s*(\.{3,}|…+|_+|<[^>]*>)?\s*$")  # "...", "…", "", "___", "<query>": not "." or "/", which are real folders
 TEXT_CALL = re.compile(r"<tool_call>\s*(\{.*?\})\s*</tool_call>|```(?:json|tool_call)?\s*(\{\s*\"(?:name|tool|function)\".*?\})\s*```", re.S)
 
 
@@ -111,7 +111,8 @@ def fix(toolset, name, raw):
         missing = [n for n in required if n not in args]
         if missing:
             return real, args, f"Error: {real} needs {', '.join(missing)}. Call it like this: {usage(toolset, real)}."
-    texts = [v for v in args.values() if isinstance(v, str)]
+    defaults = {p.name: p.default for p in sig.parameters.values()} if sig else {}
+    texts = [v for k, v in args.items() if isinstance(v, str) and v != defaults.get(k)]  # a parameter's own default is a real value
     if texts and all(PLACEHOLDER.match(v) for v in texts):
         return real, args, (f"Error: you called {real} with a placeholder ({texts[0]!r}) instead of real values. "
                             f"Call it again with what you actually want, like this: {usage(toolset, real)}.")
