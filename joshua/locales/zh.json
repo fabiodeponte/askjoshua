@@ -1341,5 +1341,15 @@
  "Where it was taken": "拍摄地点",
  "Details that could show the place": "可能透露地点的细节",
  "See the place": "查看该地点",
- "Details to search": "可搜索的细节"
+ "Details to search": "可搜索的细节",
+ "Share with everyone…": "与所有人分享…",
+ "Send for review": "提交审核",
+ "community": "社区",
+ "Sharing sends this skill (name, description, instructions) to be reviewed. If it's approved, everyone who uses Joshua gets it with an update, and can turn it off. Nothing else is sent: no chats, no memory, nothing about you.": "分享会把这个技能（名称、描述、说明）提交审核。通过后，所有 Joshua 用户都会在更新中获得它，并可以关闭。不会发送其他任何内容：没有聊天、没有记忆、没有关于你的信息。",
+ "It can't be shared as it is": "目前无法按原样分享",
+ "Remove what's personal first": "请先删除个人信息",
+ "The reviewer will look closely at this": "审核者会仔细查看",
+ "Joshua already has a similar skill": "Joshua 已有类似技能",
+ "Share it only if yours does something more.": "只有当你的技能能做更多时再分享。",
+ "The checks found nothing wrong. Press Send for review.": "检查未发现问题。请点「提交审核」。"
 }

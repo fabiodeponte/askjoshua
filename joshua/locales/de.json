@@ -1341,5 +1341,15 @@
  "Where it was taken": "Wo es aufgenommen wurde",
  "Details that could show the place": "Details, die den Ort verraten könnten",
  "See the place": "Den Ort ansehen",
- "Details to search": "Details zum Suchen"
+ "Details to search": "Details zum Suchen",
+ "Share with everyone…": "Mit allen teilen…",
+ "Send for review": "Zur Prüfung senden",
+ "community": "Community",
+ "Sharing sends this skill (name, description, instructions) to be reviewed. If it's approved, everyone who uses Joshua gets it with an update, and can turn it off. Nothing else is sent: no chats, no memory, nothing about you.": "Teilen sendet diesen Skill (Name, Beschreibung, Anleitung) zur Prüfung. Wird er angenommen, bekommen ihn alle Joshua-Nutzer mit einem Update und können ihn ausschalten. Sonst wird nichts gesendet: keine Chats, kein Gedächtnis, nichts über dich.",
+ "It can't be shared as it is": "So kann er nicht geteilt werden",
+ "Remove what's personal first": "Entferne zuerst Persönliches",
+ "The reviewer will look closely at this": "Die Prüfung schaut hier genau hin",
+ "Joshua already has a similar skill": "Joshua hat schon einen ähnlichen Skill",
+ "Share it only if yours does something more.": "Teile ihn nur, wenn deiner mehr kann.",
+ "The checks found nothing wrong. Press Send for review.": "Die Prüfungen haben nichts gefunden. Drück Zur Prüfung senden."
 }

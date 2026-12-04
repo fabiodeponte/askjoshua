@@ -13,6 +13,7 @@ tr = t  # the same, for functions where t is a scheduled task
 from agent import FAST, MODEL, tools
 import osint  # the Verification desk: checks and services a model chooses from
 tools.update({f.__name__: f for f in osint.TOOLS})
+tools["share_skill"] = skills.share_skill  # with everyone, after a review, when the user agrees
 tools["save_skill"] = skills.save_skill  # a method that worked, kept as a skill when the user agrees
 tools["use_skill"] = skills.use_skill  # your skills: notes on how to do a task, read when a request matches one
 
@@ -1113,7 +1114,7 @@ def skills_html():
     if not found:
         return "<div class='msub'>" + t("No skills yet: write one below, or add a SKILL.md file.") + "</div>"
     rows = "".join(f"<tr class='{'' if s['on'] else 'skoff'}'><td><b>{html.escape(s['name'])}</b></td><td>{html.escape(s['description'])}</td>"
-                   f"<td class='mdim'>{t('yours') if s['mine'] else 'Joshua'}</td><td class='mdim'>{t('on') if s['on'] else t('off')}</td></tr>" for s in found)
+                   f"<td class='mdim'>{t('yours') if s['mine'] else t('community') if s.get('community') else 'Joshua'}</td><td class='mdim'>{t('on') if s['on'] else t('off')}</td></tr>" for s in found)
     return "<table class='sktable'>" + rows + "</table>"
 
 
@@ -1136,6 +1137,29 @@ def skill_save(old, name, desc, body, on):
         return gr.skip(), gr.skip(), gr.skip(), "<div class='cloudstat'>" + t("A skill needs a name, a description and instructions.") + "</div>"
     skills.switch(saved, on)
     return skills_html(), gr.Dropdown(choices=skill_choices(), value=saved), gr.Button(visible=True), "<div class='cloudstat'>" + t("Saved: Joshua will use it from the next message.") + "</div>"
+
+
+def share_preview(name):
+    """What sharing a skill means, and what the checks found, before anything is sent."""
+    problems, dups, s = skills.share_check(name)
+    if not s:
+        return "", gr.Button(visible=False)
+    blocked = [w for lv, w in problems if lv == "block"]
+    personal = [w for lv, w in problems if lv == "personal"]
+    review = [w for lv, w in problems if lv == "review"]
+    lines = [t("Sharing sends this skill (name, description, instructions) to be reviewed. If it's approved, everyone who uses Joshua gets it with an update, and can turn it off. Nothing else is sent: no chats, no memory, nothing about you.")]
+    if blocked:
+        lines.append("❌ " + t("It can't be shared as it is") + ": " + "; ".join(blocked) + ".")
+    if personal:
+        lines.append("⚠️ " + t("Remove what's personal first") + ": " + "; ".join(personal) + ".")
+    if review:
+        lines.append("🔎 " + t("The reviewer will look closely at this") + ": " + "; ".join(review) + ".")
+    if dups:
+        lines.append("♻️ " + t("Joshua already has a similar skill") + ": " + ", ".join(f"{n} ({int(sc * 100)}%)" for n, sc in dups[:3]) + ". " + t("Share it only if yours does something more."))
+    ok = not blocked and not personal
+    if ok:
+        lines.append("✓ " + t("The checks found nothing wrong. Press Send for review."))
+    return "<div class='cloudstat'>" + "<br>".join(html.escape(x) for x in lines) + "</div>", gr.Button(visible=ok)
 
 
 def skill_delete(name):
@@ -4793,6 +4817,8 @@ with gr.Blocks(title="Joshua", fill_width=True) as demo:
             with gr.Row():
                 sk_save = gr.Button(t("Save the skill"), size="sm", scale=0, min_width=160, variant="primary")
                 sk_del = gr.Button(t("Delete"), size="sm", scale=0, min_width=110, visible=False)
+                sk_share = gr.Button("🌍 " + t("Share with everyone…"), size="sm", scale=0, min_width=200, visible=False)
+                sk_send = gr.Button(t("Send for review"), size="sm", scale=0, min_width=170, visible=False, variant="primary")
             sk_file = gr.File(label=t("Add a skill from a file: a SKILL.md, or a .zip with the skill's folder"), file_types=[".md", ".zip"], height=110)
             sk_status = gr.HTML()
         with gr.Column(visible=False, scale=5, elem_id="mempage") as mem_panel:
@@ -5154,6 +5180,9 @@ with gr.Blocks(title="Joshua", fill_width=True) as demo:
     skills_btn.click(lambda: (skills_html(), gr.Dropdown(choices=skill_choices())), outputs=[sk_list, sk_pick], show_progress="hidden")
     sk_pick.change(skill_open, sk_pick, [sk_name, sk_desc, sk_body, sk_on, sk_del, sk_status], show_progress="hidden")
     sk_save.click(skill_save, [sk_pick, sk_name, sk_desc, sk_body, sk_on], [sk_list, sk_pick, sk_del, sk_status])
+    sk_pick.change(lambda n: (gr.Button(visible=bool((skills.all_skills().get(n or "") or {}).get("mine"))), gr.Button(visible=False)), sk_pick, [sk_share, sk_send], show_progress="hidden")
+    sk_share.click(share_preview, sk_pick, [sk_status, sk_send], show_progress="hidden")
+    sk_send.click(lambda n: ("<div class='cloudstat'>" + html.escape(t(skills.share(n))) + "</div>", gr.Button(visible=False)), sk_pick, [sk_status, sk_send])
     sk_del.click(skill_delete, sk_pick, [sk_list, sk_pick, sk_status])
     sk_on.input(skill_switch, [sk_pick, sk_on], sk_list, show_progress="hidden")
     sk_file.upload(skill_import, sk_file, [sk_list, sk_pick, sk_status]).then(lambda: None, outputs=sk_file)

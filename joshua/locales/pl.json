@@ -1341,5 +1341,15 @@
  "Where it was taken": "Gdzie to nagrano",
  "Details that could show the place": "Szczegóły, które mogą zdradzić miejsce",
  "See the place": "Zobacz miejsce",
- "Details to search": "Szczegóły do wyszukania"
+ "Details to search": "Szczegóły do wyszukania",
+ "Share with everyone…": "Udostępnij wszystkim…",
+ "Send for review": "Wyślij do sprawdzenia",
+ "community": "społeczność",
+ "Sharing sends this skill (name, description, instructions) to be reviewed. If it's approved, everyone who uses Joshua gets it with an update, and can turn it off. Nothing else is sent: no chats, no memory, nothing about you.": "Udostępnienie wysyła tę umiejętność (nazwę, opis, instrukcje) do sprawdzenia. Jeśli zostanie zatwierdzona, wszyscy użytkownicy Joshui dostaną ją z aktualizacją i mogą ją wyłączyć. Nic innego nie jest wysyłane: żadnych czatów, pamięci, niczego o tobie.",
+ "It can't be shared as it is": "W tej postaci nie można jej udostępnić",
+ "Remove what's personal first": "Najpierw usuń dane osobiste",
+ "The reviewer will look closely at this": "Recenzent przyjrzy się temu uważnie",
+ "Joshua already has a similar skill": "Joshua ma już podobną umiejętność",
+ "Share it only if yours does something more.": "Udostępnij ją tylko, jeśli twoja robi coś więcej.",
+ "The checks found nothing wrong. Press Send for review.": "Kontrole nic nie wykryły. Naciśnij Wyślij do sprawdzenia."
 }

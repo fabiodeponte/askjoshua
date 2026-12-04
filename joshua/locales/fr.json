@@ -1341,5 +1341,15 @@
  "Where it was taken": "Où cela a été pris",
  "Details that could show the place": "Détails qui pourraient révéler le lieu",
  "See the place": "Voir le lieu",
- "Details to search": "Détails à rechercher"
+ "Details to search": "Détails à rechercher",
+ "Share with everyone…": "Partager avec tout le monde…",
+ "Send for review": "Envoyer pour relecture",
+ "community": "communauté",
+ "Sharing sends this skill (name, description, instructions) to be reviewed. If it's approved, everyone who uses Joshua gets it with an update, and can turn it off. Nothing else is sent: no chats, no memory, nothing about you.": "Partager envoie cette compétence (nom, description, instructions) pour relecture. Si elle est approuvée, tous les utilisateurs de Joshua la reçoivent avec une mise à jour et peuvent la désactiver. Rien d'autre n'est envoyé : ni discussions, ni mémoire, rien sur vous.",
+ "It can't be shared as it is": "Elle ne peut pas être partagée telle quelle",
+ "Remove what's personal first": "Retirez d'abord ce qui est personnel",
+ "The reviewer will look closely at this": "Le relecteur examinera de près",
+ "Joshua already has a similar skill": "Joshua a déjà une compétence semblable",
+ "Share it only if yours does something more.": "Ne la partagez que si la vôtre fait quelque chose de plus.",
+ "The checks found nothing wrong. Press Send for review.": "Les vérifications n'ont rien trouvé. Appuyez sur Envoyer pour relecture."
 }

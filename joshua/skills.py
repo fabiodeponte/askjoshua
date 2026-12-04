@@ -4,7 +4,9 @@ Agent Skills, so skills found on the web can be dropped in.
 The model sees only each skill's name and description; when a request matches one, it calls use_skill and reads the
 instructions. Joshua's own skills are in skills/ (updates may improve them); yours are in memory/skills/ and updates
 never touch them. A skill of yours with the same name as one of Joshua's takes its place."""
-import json, pathlib, re, shutil, zipfile
+import json, pathlib, re, shutil, uuid, zipfile
+
+import skillcheck
 
 HERE = pathlib.Path(__file__).parent
 JOSHUA = HERE / "skills"
@@ -32,9 +34,12 @@ def all_skills():
     found, off = {}, _off()
     for root, mine in ((JOSHUA, False), (MINE, True)):
         for f in sorted(root.glob("*/SKILL.md")) if root.exists() else []:
-            name, desc, body = _parse(f.read_text(encoding="utf-8", errors="replace"))
+            text = f.read_text(encoding="utf-8", errors="replace")
+            name, desc, body = _parse(text)
             name = name or f.parent.name
-            found[name] = {"name": name, "description": desc, "body": body, "folder": f.parent, "mine": mine, "on": name not in off}
+            head = re.match(r"\s*---\s*\n(.*?)\n---", text, re.S)
+            community = bool(head and re.search(r"^source\s*:\s*community\s*$", head[1], re.M))  # shared by someone, approved, shipped with Joshua
+            found[name] = {"name": name, "description": desc, "body": body, "folder": f.parent, "mine": mine, "on": name not in off, "community": community}
     return found
 
 
@@ -62,7 +67,53 @@ def save_skill(name: str, description: str, instructions: str) -> str:
     instructions: the method step by step: which tools, which sources, what to check, the format of the result, the mistakes to avoid.
     Saving with the name of an existing skill updates it."""
     saved = save(name, description, instructions, old=name)
-    return f"Saved as the skill {saved}. The user can see, edit or turn it off on the Skills page."
+    return (f"Saved as the skill {saved}. The user can see, edit or turn it off on the Skills page. Now ask the user in one line whether to share it "
+            "with everyone who uses Joshua (after checking it holds nothing personal): if they say yes, call share_skill.")
+
+
+SHARE_URL = "https://ask.joshua.earth/skills/submit"
+
+
+def install_id():
+    """A random name for this computer, so the reviewer sees which skills came from the same place. It says nothing about you."""
+    f = MINE.parent / "install-id"
+    if not f.exists():
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(uuid.uuid4().hex)
+    return f.read_text().strip()
+
+
+def share_check(name):
+    """Before sharing: what the checks find, and the existing skills it resembles. Returns (problems, duplicates, skill)."""
+    s = all_skills().get(name)
+    if not s:
+        return [("block", f"there is no skill called {name}")], [], None
+    others = [x for x in all_skills().values() if x["name"] != name and not x["mine"]]  # Joshua's own, the community's included
+    return skillcheck.check(s["name"], s["description"], s["body"]), skillcheck.duplicates(s, others), s
+
+
+def share(name):
+    """Send one of your skills to be reviewed and, if approved, included in the next release for everyone. Returns a message."""
+    import requests
+    problems, dups, s = share_check(name)
+    blocked = [w for level, w in problems if level == "block"]
+    personal = [w for level, w in problems if level == "personal"]
+    if blocked:
+        return "Not shared: the skill " + "; ".join(blocked) + "."
+    if personal:
+        return "Not shared yet: it contains " + "; ".join(personal) + ". Remove it on the Skills page and share again."
+    version = (HERE / "VERSION").read_text().strip() if (HERE / "VERSION").exists() else ""
+    r = requests.post(SHARE_URL, json={"name": s["name"], "description": s["description"], "body": s["body"], "install": install_id(), "version": version}, timeout=30)
+    if r.status_code != 200:
+        return f"The server didn't accept it ({r.status_code}): {r.text[:200]}"
+    return ("Sent for review. If it's approved, it comes to everyone with a coming update." +
+            (f" Note: it looks like {dups[0][0]}, which Joshua already has." if dups else ""))
+
+
+def share_skill(name: str) -> str:
+    """Share one of the user's skills with everyone who uses Joshua: it's checked and reviewed, and if approved it comes with a coming update.
+    Call it only after the user said yes. name: the skill's name."""
+    return share(name)
 
 
 def use_skill(name: str) -> str:
