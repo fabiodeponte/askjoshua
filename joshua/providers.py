@@ -5,7 +5,7 @@ adapter serves them all. Like apple.chat, chat() answers in ollama.chat's shape,
 Joshua (tools, web research, fact checks, memory) works unchanged.
 
 Your keys and the models you add are kept in providers.json, on this computer only.
-A model's value in the menu is "<provider>::<model>", for example "anthropic::claude-sonnet-5-5".
+A model's value in the menu is "<provider>::<model>", for example "anthropic::claude-sonnet-4-6".
 """
 import base64, json, mimetypes, pathlib
 import ollama, requests
@@ -92,7 +92,10 @@ def headers(provider):
     key = settings()["keys"].get(provider)
     if not key:
         raise RuntimeError(t("There is no API key for {name}. Add it in 🔑 Claude, ChatGPT, Gemini, DeepSeek.", name=PROVIDERS[provider]["name"]))
-    return {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
+    h = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
+    if provider == "anthropic":
+        h["anthropic-version"] = "2023-06-01"
+    return h
 
 
 def catalog(provider):
@@ -151,9 +154,12 @@ def convert(messages):
                 name, args = (f["name"], f["arguments"]) if isinstance(f, dict) else (f.name, f.arguments)
                 calls.append({"id": f"call_{n}_{k}", "type": "function", "function": {"name": name, "arguments": json.dumps(dict(args), ensure_ascii=False)}})
             pending = [c["id"] for c in calls]
-            out.append({"role": "assistant", "content": content or None, "tool_calls": calls})
+            msg = {"role": "assistant", "tool_calls": calls}
+            if content:
+                msg["content"] = content
             if m.get("thinking"):
-                out[-1]["reasoning_content"] = m["thinking"]
+                msg["reasoning_content"] = m["thinking"]
+            out.append(msg)
         elif role == "tool":
             out.append({"role": "tool", "tool_call_id": pending.pop(0) if pending else f"call_{n}", "content": str(content)})
         elif m.get("images"):
@@ -175,6 +181,8 @@ def chat(model, messages=(), tools=None, stream=False, format=None, options=None
     if format:  # ask for JSON in words: it works the same with all three companies
         messages[-1]["content"] = (messages[-1].get("content") or "") + "\n\nReply with JSON only, no other text" + (f", matching this JSON schema: {json.dumps(format)}" if isinstance(format, dict) else "") + "."
     body = {"model": name, "messages": convert(messages), "stream": stream}
+    if provider == "anthropic":
+        body["max_tokens"] = (options or {}).get("num_predict", 4096)
     if tools:
         body["tools"] = [{"type": "function", "function": convert_function_to_tool(f).model_dump(exclude_none=True)["function"]} for f in tools]
     temperature = (options or {}).get("temperature")
