@@ -95,6 +95,7 @@ def headers(provider):
     h = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
     if provider == "anthropic":
         h["anthropic-version"] = "2023-06-01"
+        h["x-api-key"] = key
     return h
 
 
