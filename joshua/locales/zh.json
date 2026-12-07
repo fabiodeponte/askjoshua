@@ -1351,5 +1351,8 @@
  "The reviewer will look closely at this": "审核者会仔细查看",
  "Joshua already has a similar skill": "Joshua 已有类似技能",
  "Share it only if yours does something more.": "只有当你的技能能做更多时再分享。",
- "The checks found nothing wrong. Press Send for review.": "检查未发现问题。请点「提交审核」。"
+ "The checks found nothing wrong. Press Send for review.": "检查未发现问题。请点「提交审核」。",
+ "Credit left: {amount}.": "剩余额度：{amount}。",
+ "{company} doesn't tell the credit left to programs:": "{company} 不向程序提供剩余额度：",
+ "see it on its website": "请在其网站上查看"
 }

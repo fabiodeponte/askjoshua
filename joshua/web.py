@@ -782,7 +782,13 @@ def keys_status(provider):
     except Exception as e:
         return gr.Dropdown(choices=[], value=None, interactive=False), "<div class='cloudstat'>" + html.escape(str(e)) + " " + link + "</div>"
     names.sort(key=lambda n: -(ranking.closed_score(n) or 0))
-    return gr.Dropdown(choices=[(n + (f" · {ranking.closed_score(n):g}" if ranking.closed_score(n) else ""), n) for n in names], value=names[0] if names else None, interactive=bool(names)), "<div class='cloudstat'>" + t("Key works: {n} models available, most capable first.", n=len(names)) + "</div>"
+    try:
+        left = providers.credit(provider)
+    except Exception:
+        left = None
+    money = (t("Credit left: {amount}.", amount=html.escape(left)) if left else t("{company} doesn't tell the credit left to programs:", company=info["company"])
+             + f" <a href='{info['billing']}' target='_blank' rel='noopener'>" + t("see it on its website") + "</a>.")
+    return gr.Dropdown(choices=[(n + (f" · {ranking.closed_score(n):g}" if ranking.closed_score(n) else ""), n) for n in names], value=names[0] if names else None, interactive=bool(names)), "<div class='cloudstat'>" + t("Key works: {n} models available, most capable first.", n=len(names)) + " " + money + "</div>"
 
 
 MSG_HELP = {

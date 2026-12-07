@@ -14,10 +14,10 @@ from i18n import t
 
 FILE = pathlib.Path(__file__).parent / "providers.json"
 PROVIDERS = {
-    "anthropic": {"name": "Claude", "company": "Anthropic", "url": "https://api.anthropic.com/v1", "keys": "https://console.anthropic.com/settings/keys", "open": False},
-    "openai": {"name": "ChatGPT", "company": "OpenAI", "url": "https://api.openai.com/v1", "keys": "https://platform.openai.com/api-keys", "open": False},
-    "gemini": {"name": "Gemini", "company": "Google", "url": "https://generativelanguage.googleapis.com/v1beta/openai", "keys": "https://aistudio.google.com/apikey", "open": False},
-    "deepseek": {"name": "DeepSeek", "company": "DeepSeek", "url": "https://api.deepseek.com", "keys": "https://platform.deepseek.com/api_keys", "open": True},  # open weights, served by its makers
+    "anthropic": {"name": "Claude", "company": "Anthropic", "url": "https://api.anthropic.com/v1", "keys": "https://console.anthropic.com/settings/keys", "billing": "https://console.anthropic.com/settings/billing", "open": False},
+    "openai": {"name": "ChatGPT", "company": "OpenAI", "url": "https://api.openai.com/v1", "keys": "https://platform.openai.com/api-keys", "billing": "https://platform.openai.com/settings/organization/billing/overview", "open": False},
+    "gemini": {"name": "Gemini", "company": "Google", "url": "https://generativelanguage.googleapis.com/v1beta/openai", "keys": "https://aistudio.google.com/apikey", "billing": "https://aistudio.google.com/usage", "open": False},
+    "deepseek": {"name": "DeepSeek", "company": "DeepSeek", "url": "https://api.deepseek.com", "keys": "https://platform.deepseek.com/api_keys", "billing": "https://platform.deepseek.com/usage", "open": True},  # open weights, served by its makers
 }
 PANEL = "🔑 Claude, ChatGPT, Gemini, DeepSeek"
 SEP = "::"
@@ -112,6 +112,15 @@ def catalog(provider):
     if provider == "deepseek":
         ids = [i for i in ids if i.startswith("deepseek")]
     return sorted({i for i in ids if not any(s in i for s in skip)}, reverse=True)
+
+
+def credit(provider):
+    """The credit left, as text, where the company tells it to a normal key: only DeepSeek does."""
+    if provider != "deepseek":
+        return None
+    r = requests.get(PROVIDERS[provider]["url"] + "/user/balance", headers=headers(provider), timeout=20)
+    check(r, provider)
+    return ", ".join(f"{b['total_balance']} {b['currency']}" for b in r.json().get("balance_infos", []))
 
 
 def check(r, provider):

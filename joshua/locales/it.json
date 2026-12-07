@@ -1351,5 +1351,8 @@
  "The reviewer will look closely at this": "Chi revisiona controllerà con attenzione",
  "Joshua already has a similar skill": "Joshua ha già una competenza simile",
  "Share it only if yours does something more.": "Condividila solo se la tua fa qualcosa in più.",
- "The checks found nothing wrong. Press Send for review.": "I controlli non hanno trovato problemi. Premi Invia per la revisione."
+ "The checks found nothing wrong. Press Send for review.": "I controlli non hanno trovato problemi. Premi Invia per la revisione.",
+ "Credit left: {amount}.": "Credito rimasto: {amount}.",
+ "{company} doesn't tell the credit left to programs:": "{company} non comunica ai programmi il credito rimasto:",
+ "see it on its website": "guardalo sul suo sito"
 }
