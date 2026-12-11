@@ -5083,7 +5083,7 @@ with gr.Blocks(title="Joshua", fill_width=True) as demo:
             chatbot = gr.Chatbot(height="100%", show_label=False, elem_id="chat", placeholder="### " + t("Hello. What would you like to do today?") + "\n" + t("Everything you write here is stored only on this computer."))
             starters = gr.HTML(starters_html(""), elem_id="starters")  # the desk's starter cards, on the empty chat
             with gr.Row(equal_height=True, elem_id="promptrow"):
-                box = gr.MultimodalTextbox(file_count="multiple", placeholder=t("Message Joshua, or drop files here…"), show_label=False, scale=12)
+                box = gr.MultimodalTextbox(file_count="multiple", max_plain_text_length=1_000_000, placeholder=t("Message Joshua, or drop files here…"), show_label=False, scale=12)
                 stop = gr.Button("■ " + t("Stop"), scale=1, min_width=64, elem_id="stop")
             with gr.Row(elem_id="modelrow"):  # under the message box: the desk, goal and swarm switches, what's happening, the model and what it can do
                 desk = gr.Radio(desk_choices(), value="", label=t("Desk"), show_label=False, container=False, elem_id="deskpick")
