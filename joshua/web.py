@@ -1648,6 +1648,9 @@ def route(text, msgs, toolset):
     return {k: v for k, v in toolset.items() if k not in ROUTED or k in keep}
 
 
+FAKE_QUERY = re.compile(r"^\W*(?:search\s*)?(?:query|queries|search|keywords?|string|text|q|example|your query)\W*\d*\W*$", re.I)  # "query1", "query", "<search>": a copied placeholder, not a search
+
+
 def research(text, msgs, model, language, region, box, publish):
     """Returns numbered sources for the question, or None when no web facts are needed."""
     history = "\n".join(f"{m['role'].upper()}: {str(m.get('content') or '')[:300]}" for m in msgs[-7:-1] if m["role"] in ("user", "assistant") and m.get("content"))
@@ -1657,7 +1660,7 @@ def research(text, msgs, model, language, region, box, publish):
         return None
     if not plan.get("search"):
         return None
-    queries = [str(q).strip() for q in plan.get("queries", []) if re.search(r"\w", str(q))][:3] or [text]  # "..." isn't a query: some models (inkling) copy a placeholder
+    queries = [str(q).strip() for q in plan.get("queries", []) if re.search(r"\w", str(q)) and not FAKE_QUERY.match(str(q))][:3] or [text]  # some models (inkling) copy a placeholder
     box["content"] = t("Searching:") + " " + " · ".join(f"*{q}*" for q in queries)
     publish()
     with ThreadPoolExecutor(3) as ex:
