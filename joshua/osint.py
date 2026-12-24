@@ -214,13 +214,9 @@ def _online_text(service, p):
 
 
 def watermark_check(name: str) -> str:
-    """Look for invisible AI watermarks and provenance signals with TikTok's and OpenAI's public checkers, in Joshua's browser (the file is uploaded
-    to them). 'No signal' proves nothing: each one only sees its own family of tools. SynthID (Google) needs the user: see open_by_hand."""
-    p = _file(name)
-    out = [_online_text("tiktok", p)]
-    if v.kind(p) == "image":
-        out.append(_online_text("openai", p))
-    return "\n\n".join(out)
+    """Look for invisible AI watermarks and provenance signals with TikTok's public checker, in Joshua's browser (the file is uploaded
+    to it). 'No signal' proves nothing: it only sees its own family of tools. SynthID (Google) and OpenAI Verify need the user: see open_by_hand."""
+    return _online_text("tiktok", _file(name))
 
 
 def reverse_image_search(name: str) -> str:

@@ -769,12 +769,12 @@ def other_angles(llm, claim, parsed, images, search, folder):
 # ---------- 3, 4 and reverse search: the online checkers, through Joshua's own browser ----------
 
 ONLINE = {  # the ones Joshua can use by itself: no account needed
-    "openai": ("OpenAI Verify", "https://openai.com/research/verify/", ("image",)),
     "tiktok": ("TikTok AI checker", "https://ai-generated-detect.tiktokv-row.com/", ("image", "video")),
     "tineye": ("TinEye", "https://tineye.com/", ("image",)),
     "bing": ("Bing visual search", "https://www.bing.com/visualsearch", ("image",)),
 }
 BY_HAND = {  # these need you: a sign-in Joshua must not do, or a site that refuses automated browsers
+    "openai": ("OpenAI Verify", "https://openai.com/research/verify/", "refused Joshua's automatic upload in all 30 cases of the December 2026 test"),
     "synthid": ("SynthID (Google and partners)", "https://synthid.com", "sign in with Google (Google refuses sign-ins from automated browsers)"),
     "lens": ("Google Lens", "https://lens.google.com/", "Google blocks automated searches"),
     "deepfake-o-meter": ("Deepfake-o-Meter", "https://zinc.cse.buffalo.edu/ubmdfl/deep-o-meter/", "free account needed"),
