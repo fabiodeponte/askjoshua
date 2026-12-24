@@ -226,6 +226,15 @@ h3.sub { font-size: clamp(1.6rem, 3vw, 2.1rem); color: var(--ink) }
     </div>
   </header>
 
+  <section class="stack" id="newsroom">
+    <span class="label">For journalists</span>
+    <h2>Made in a newsroom</h2>
+    <div class="col stack">
+      <p>Joshua is made by a journalist, for the work journalists do: checking whether a photo or a video is real and where it was taken, transcribing interviews, researching with sources, reading documents, following the trail to accounts, companies and sanctions lists. Your sources, notes and unpublished material stay on your computer. <a href="features.html#verify">How verification works</a></p>
+      <p>It does the legwork; you make the call. A small model on a laptop is good at the tedious checks but not at judgment, so for the hardest reasoning you can choose a stronger model, in the cloud or with your own key, and Joshua marks every chat that goes out.</p>
+    </div>
+  </section>
+
   <section class="stack" id="earth">
     <span class="label">joshua.earth</span>
     <h2>Locally grown AI</h2>
@@ -281,6 +290,7 @@ h3.sub { font-size: clamp(1.6rem, 3vw, 2.1rem); color: var(--ink) }
           <tr><th>Web searches</th><td>Nowhere: not stored</td><td class="yes">Search words go to search engines (Yahoo, DuckDuckGo, Brave, Startpage) with no account and no cookies. Tick “No internet” to stop it.</td><td class="yes">The same. The pages Joshua reads also go to the cloud model, as part of the chat.</td></tr>
           <tr><th>Programs using Joshua</th><td>Each request is saved as a 🔌 chat in <code>conversations/</code>; the API key is in <code>~/AskJoshua/joshua/api.json</code></td><td class="no">Only programs on this computer can connect, unless you allow your home network. They need the key.</td><td class="yes">Only if a program asks for a cloud model by name</td></tr>
           <tr><th>Updates and model lists</th><td>Nowhere: not stored</td><td class="yes">When Joshua opens it asks ask.joshua.earth for the latest version number. The model lists are read from ollama.com when you open those panels. Nothing about you is sent.</td><td class="yes">The same</td></tr>
+          <tr><th>Claude, ChatGPT, Gemini, DeepSeek</th><td>Only if you add your own API key: it is kept in <code>~/AskJoshua/joshua/providers.json</code>, readable only by you</td><td class="no">Not used</td><td class="yes">The chat goes to the company you picked (Anthropic, OpenAI, Google or DeepSeek), under that company's API terms. Their models are marked 🔑 in the menu.</td></tr>
           <tr><th>Your Ollama account</th><td>Only with cloud models: a key in <code>~/.ollama</code> links this computer to your account</td><td class="no">Not needed</td><td class="yes">Ollama knows your account and how much you use, to apply your plan's limits and billing</td></tr>
         </tbody>
       </table>
