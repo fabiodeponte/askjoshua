@@ -1,0 +1,223 @@
+<title>Fine-tuning</title>
+<link rel="icon" href="img/logo.svg" type="image/svg+xml">
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="What Joshua can do: research, files, code, pictures, memory, goal and swarm modes, scheduled tasks, fine-tuning.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=VT323&family=IBM+Plex+Sans:ital,wght@0,400;0,600;1,400&family=IBM+Plex+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one reading column of manifesto text, broken by full-width "screens" (terminal panels) that show the real thing. */
+:root {
+  --paper: #dfdbc3; --paper-hi: #e9e5cf; --panel: #d6d1b6; --ink: #3b2322; --dim: #75604f; --rust: #9c3b1c; --line: rgba(90, 60, 40, .38);
+  --screen: #e7e3cc; --screen-ink: #3b2322; --code: #9c3b1c; --ok: #3d7a4a; --glow: none; --brand: #3f8a49;
+  --display: "VT323", "Courier New", monospace; --body: "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif; --mono: "IBM Plex Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --paper: #000308; --paper-hi: #06101c; --panel: #050a14; --ink: #a6e6ff; --dim: #5d8ea6; --rust: #ffb347; --line: rgba(143, 233, 255, .35);
+  --screen: #02060d; --screen-ink: #a6e6ff; --code: #59f08a; --ok: #59f08a; --glow: 0 0 6px rgba(80, 200, 255, .45); --brand: #7fb86a; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --paper: #000308; --paper-hi: #06101c; --panel: #050a14; --ink: #a6e6ff; --dim: #5d8ea6; --rust: #ffb347; --line: rgba(143, 233, 255, .35);
+  --screen: #02060d; --screen-ink: #a6e6ff; --code: #59f08a; --ok: #59f08a; --glow: 0 0 6px rgba(80, 200, 255, .45); --brand: #7fb86a; color-scheme: dark }
+
+* { box-sizing: border-box }
+body { background: radial-gradient(ellipse at 50% 0%, var(--paper-hi) 0%, var(--paper) 70%) fixed; background-color: var(--paper); color: var(--ink);
+  font: 18px/1.6 var(--body); padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.wrap { max-width: 1060px; margin: 0 auto; display: flex; flex-direction: column; gap: 88px; padding-block: 28px 64px }
+.col { max-width: 680px }
+a { color: var(--rust) }
+a:focus-visible, button:focus-visible { outline: 2px solid var(--rust); outline-offset: 3px }
+h1, h2, h3 { font-family: var(--display); font-weight: 400; text-wrap: balance; margin: 0; letter-spacing: .04em; text-shadow: var(--glow) }
+h2 { font-size: clamp(2.4rem, 5vw, 3.4rem); line-height: 1; color: var(--rust); text-transform: uppercase }
+h3 { font-size: 1.75rem; line-height: 1.1; text-transform: uppercase }
+p { margin: 0 }
+.stack { display: flex; flex-direction: column; gap: 18px }
+.label { font: 600 .78rem/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--dim) }
+code, .mono { font-family: var(--mono); font-size: .88em }
+:not(pre) > code { color: var(--rust); background: var(--panel); border: 1px solid var(--line); padding: 1px 6px; border-radius: 3px }
+
+/* top bar */
+nav { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap }
+.brand { font: 5.4rem/1 var(--display); letter-spacing: .1em; color: var(--ink); text-decoration: none; text-shadow: var(--glow) }
+.brand::after { content: ""; display: inline-block; width: .55em; height: .95em; margin-left: 6px; vertical-align: -.13em; background: repeating-linear-gradient(to bottom, var(--brand) 0 2px, color-mix(in srgb, var(--brand) 55%, #b8f0a0) 2px 3px); box-shadow: 0 0 6px color-mix(in srgb, var(--brand) 45%, transparent); animation: slowblink 2.6s ease-in-out infinite }  /* a block cursor in two greens, like an old screen */
+nav ul { list-style: none; display: flex; gap: 16px; margin: 0; padding: 0; flex-wrap: wrap; font: 1.35rem var(--display); letter-spacing: .06em; text-transform: uppercase }
+nav ul { gap: 4px 10px; font-size: 1.25rem; margin-left: -22px; clip-path: inset(-10px -10px -10px 22px) }  /* a | before every item; the ones that begin a line fall in the hidden strip on the left */
+nav li::before { content: "|"; display: inline-block; width: 12px; margin-right: 10px; text-align: center; color: var(--dim); opacity: .5 }
+nav { flex-direction: column; align-items: flex-start; gap: 10px }  
+nav .langs { margin: 0 }
+nav { margin-bottom: -56px }
+nav a { color: var(--dim); text-decoration: none } nav a:hover { color: var(--rust) }
+@keyframes blink { 50% { opacity: 0 } }
+
+/* hero */
+.hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 48px; align-items: center }
+.hero h1 { font-size: clamp(3.4rem, 8.5vw, 6.4rem); line-height: .9; text-transform: uppercase; color: var(--ink) }
+.hero h1 em { font-style: normal; color: var(--rust) }
+.lede { font-size: 1.2rem; max-width: 34ch }
+.install { display: flex; align-items: stretch; border: 1px solid var(--rust); border-radius: 4px; background: var(--screen); overflow: hidden; max-width: 100% }
+.install code { flex: 1; min-width: 0; padding: 12px 14px; background: none; border: 0; color: var(--code); overflow-x: auto; white-space: nowrap; font-size: .82rem }
+.install button { border: 0; border-left: 1px solid var(--rust); background: transparent; color: var(--rust); font: 1.3rem var(--display); letter-spacing: .08em; padding: 0 16px; cursor: pointer; text-transform: uppercase }
+.install button:hover { background: color-mix(in srgb, var(--rust) 12%, transparent) }
+.fine { font: .8rem/1.5 var(--mono); color: var(--dim) }
+
+/* terminal "screens" */
+.screen { background: var(--screen); border: 1px solid var(--line); border-radius: 6px; box-shadow: var(--glow), inset 0 0 30px rgba(0, 0, 0, .08); overflow: hidden; min-width: 0 }
+.screen .bar { display: flex; gap: 6px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--line); font: .72rem var(--mono); color: var(--dim); letter-spacing: .1em; text-transform: uppercase }
+.screen .bar i { width: 14px; height: 4px; background: currentColor; display: inline-block; opacity: .7 }
+.screen .bar i:nth-child(1) { color: var(--ok) } .screen .bar i:nth-child(2) { color: var(--rust) }
+.screen pre { margin: 0; padding: 16px 18px; font: .82rem/1.55 var(--mono); color: var(--screen-ink); overflow-x: auto; white-space: pre }
+.screen pre b { color: var(--rust); font-weight: 600 } .screen pre .ok { color: var(--ok) } .screen pre .d { color: var(--dim) }
+.cursor { display: inline-block; width: .6em; height: 1.05em; background: var(--rust); vertical-align: -2px; animation: blink 1s steps(1) infinite }
+
+/* manifesto */
+.manifesto { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 40px }
+.manifesto .side h2 { font-size: clamp(2.4rem, 4vw, 2.9rem) }
+.manifesto .side { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 24px); align-self: start }
+.theses { display: flex; flex-direction: column; gap: 34px; max-width: 680px }
+.thesis h3 { color: var(--ink); margin-bottom: 8px }
+.thesis h3 span { color: var(--rust) }
+.limits { border-top: 1px dashed var(--line); padding-top: 22px; color: var(--dim) }
+.limits strong { color: var(--ink) }
+
+/* abilities */
+.grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line) }
+.grid > div { background: var(--paper); padding: 20px 20px 22px; display: flex; flex-direction: column; gap: 6px }
+.grid h3 { font-size: 1.45rem; color: var(--rust) }
+.grid p { font-size: .95rem; color: var(--ink) }
+
+/* tiers */
+.tiers { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; min-width: 460px }
+.tiers th, .tiers td { text-align: left; padding: 12px 14px; border-bottom: 1px dashed var(--line); vertical-align: top; font-size: .95rem }
+.tiers th { font: 600 .74rem var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--dim) }
+.tiers td:first-child { font: 1.7rem/1 var(--display); color: var(--rust); white-space: nowrap }
+.scroll { overflow-x: auto; min-width: 0 }
+
+/* steps (a real sequence) */
+.steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; counter-reset: s }
+.steps li { counter-increment: s; border-top: 3px solid var(--rust); padding-top: 12px; display: flex; flex-direction: column; gap: 6px; font-size: .93rem }
+.steps li::before { content: counter(s); font: 2.6rem/1 var(--display); color: var(--rust) }
+.steps strong { font: 1.45rem/1 var(--display); letter-spacing: .04em; text-transform: uppercase }
+.callout { border-left: 3px solid var(--rust); padding: 4px 0 4px 18px; font-size: 1.1rem }
+
+/* loop diagram */
+.loop { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; position: relative }
+.loop div { border: 1px solid var(--line); background: var(--screen); padding: 14px; border-radius: 4px; display: flex; flex-direction: column; gap: 4px; position: relative }
+.loop div:not(:last-child)::after { content: "→"; position: absolute; right: -14px; top: 50%; transform: translate(50%, -50%); color: var(--rust); font: 1.6rem var(--display) }
+.loop b { font: 1.4rem/1 var(--display); color: var(--rust); letter-spacing: .04em; font-weight: 400 }
+.loop span { font-size: .88rem }
+.back { font: .82rem var(--mono); color: var(--dim); border-top: 1px dashed var(--line); padding-top: 10px }
+
+.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 40px }
+footer { border-top: 1px dashed var(--line); padding-top: 22px; display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; font: .85rem var(--mono); color: var(--dim) }
+
+@media (max-width: 860px) {
+  .hero, .manifesto, .two { grid-template-columns: minmax(0, 1fr) }
+  .manifesto .side { position: static }
+  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .steps { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .loop { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .loop div:nth-child(2)::after { display: none }
+  .wrap { gap: 64px }
+  nav { margin-bottom: -32px }
+}
+@media (max-width: 520px) {
+  .grid, .steps, .loop { grid-template-columns: minmax(0, 1fr) }
+  .loop div::after { display: none }
+  nav ul { gap: 14px }
+}
+@keyframes slowblink { 0%, 100% { opacity: 1 } 50% { opacity: .15 } }
+@media (prefers-reduced-motion: reduce) { .cursor { animation: slowblink 2.6s ease-in-out infinite } }  /* a slow fade is not movement: it stays on even when the system asks for less motion */
+
+/* data map */
+.data { width: 100%; border-collapse: collapse; min-width: 720px; font-size: .93rem }
+.data th, .data td { text-align: left; padding: 12px 14px; border-bottom: 1px dashed var(--line); vertical-align: top }
+.data thead th { font: 600 .74rem var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--dim) }
+.data tbody th { font: 1.4rem/1.05 var(--display); color: var(--rust); font-weight: 400; letter-spacing: .03em; width: 17% }
+.data code { font-size: .8rem; word-break: break-all }
+.data .no { color: var(--ok) } .data .yes { color: var(--rust) }
+.trust { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px }
+.trust > div { border-top: 3px solid var(--rust); padding-top: 12px; display: flex; flex-direction: column; gap: 8px }
+.trust > div:first-child { border-top-color: var(--ok) }
+.trust h3 { font-size: 1.6rem }
+.howto { margin: 0; padding: 0; list-style: none; counter-reset: h; display: flex; flex-direction: column; gap: 10px }
+.howto li { counter-increment: h; display: grid; grid-template-columns: 2em minmax(0, 1fr) }
+.howto li::before { content: counter(h); color: var(--rust); font: 1.6rem/1.1 var(--display) }
+@media (max-width: 860px) { .trust { grid-template-columns: minmax(0, 1fr) } }
+.shots { display: grid; grid-template-columns: minmax(0, 1fr); gap: 40px; max-width: 860px }
+.shots figure { margin: 0; display: flex; flex-direction: column; gap: 10px }
+.shots img { width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--paper-hi) }
+.shots figcaption { font-size: .95rem; color: var(--dim) }
+.shots figcaption b { color: var(--ink) }
+@media (max-width: 860px) { .shots { grid-template-columns: minmax(0, 1fr) } }
+
+/* small phones: long words in big headings must not push the page wider than the screen */
+@media (max-width: 380px) { h1 { font-size: 2.1rem !important } h1, h2, h3 { overflow-wrap: anywhere; hyphens: auto } }
+html { overflow-x: clip }  /* no sideways wobble on phones; tables keep their own scroll box */
+
+/* phones: the menu is one row you can swipe, in smaller type */
+@media (max-width: 640px) {
+  nav { flex-wrap: nowrap; flex-direction: column; align-items: flex-start; gap: 10px }
+  .brand { font-size: 3.4rem }
+  nav ul { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; gap: 18px; font-size: 1.05rem; padding-bottom: 6px; -webkit-overflow-scrolling: touch; scrollbar-width: none }
+  nav ul::-webkit-scrollbar { display: none }
+  nav ul { margin-left: 0; clip-path: none; gap: 10px }
+  nav li:first-child::before { display: none }
+  nav li { flex: none }
+}
+
+.cta { display: flex; align-items: center; gap: 18px; flex-wrap: wrap }
+.download { display: inline-block; font: 1.9rem/1 var(--display); letter-spacing: .1em; text-transform: uppercase; text-decoration: none;
+  color: var(--paper); background: var(--rust); border: 1px solid var(--rust); padding: 12px 34px 10px; box-shadow: var(--glow) }
+.download:hover { filter: brightness(1.12) }
+h1.page { font-size: clamp(3rem, 7vw, 5rem); line-height: .95; text-transform: uppercase; color: var(--ink) }
+h1.page em { font-style: normal; color: var(--rust) }
+@media (max-width: 480px) { h1.page { font-size: 2.6rem } }
+h3.sub { font-size: clamp(1.6rem, 3vw, 2.1rem); color: var(--ink) }
+.brand { display: inline-block; white-space: nowrap; color: var(--brand); text-shadow: none }
+.brand .logo { width: 1.9em; height: 1.9em; vertical-align: -.26em; margin: -.35em -.62em 0 -.29em }
+</style>
+
+<div class="wrap">
+  <nav>
+    <a class="brand" href="./" aria-label="Joshua"><img src="img/logo.svg" alt="J" class="logo">OSHUA</a>
+    <ul>
+      <li><a href="./#why">Why local</a></li>
+      <li><a href="./#data">Your data</a></li>
+      <li><a href="features.html">Features</a></li>
+      <li><a href="verify.html">Verification</a></li>
+      <li><a href="install.html">Install</a></li>
+      <li><a href="api.html">API</a></li>
+      <li><a href="training.html">From zero</a></li>
+      <li><a href="inside.html">What it installs</a></li>
+      <li><a href="manifesto.html">Manifesto</a></li>
+      <li><a href="about.html">About</a></li>
+      <li><a href="https://github.com/fabiodeponte/askjoshua">GitHub</a></li>
+    </ul>
+  </nav>
+
+  <header class="stack">
+    <span class="label">Ask Joshua</span>
+    <h1 class="page">Teach Joshua<br><em>your style</em></h1>
+  </header>
+
+  <section class="stack" id="teach">
+    <h2>Fine-tuning</h2>
+    <h3 class="sub">Teach Joshua your style</h3>
+    <div class="col stack">
+      <p>Fine-tuning nudges a few of the model's billions of numbers with your examples, so it picks up a habit: a tone of voice, a format, your jargon. Joshua walks you through it in the <strong>Teach Joshua</strong> panel, explaining each step as you go. It runs on your Mac in 15 to 60 minutes, and your examples never leave it.</p>
+      <p><strong>Your own model, not a pile of documents.</strong> Fine-tuning is not about giving the model documents to search for answers: for that, Joshua has your files, its memory and the web. Fine-tuning changes the model itself. Joshua trains a LoRA adapter: a few million new numbers, next to the model's billions, learned from your examples and then merged into a new model that is yours, with its own name in the model menu.</p>
+      <p><strong>Why small models.</strong> A small model knows less and reasons less well than the giants. But it can be retrained on a laptop in an hour, copied and run anywhere, so it can become a specialist in your tone, your formats, your field's jargon.</p>
+      <p class="callout">It teaches style, not facts. Train it on 200 answers about your company and it will sound like it knows your company, but it will invent the details. For facts, Joshua has memory, your files and the web.</p>
+    </div>
+    <ol class="steps">
+      <li><strong>Name it</strong>Each fine-tune is a project. The result is a new model called <code>joshua-&lt;name&gt;</code>.</li>
+      <li><strong>Examples</strong>100–500 pairs of what you say and the answer you want. Upload a file, pick past chats, or write them.</li>
+      <li><strong>Train</strong>A LoRA adapter learns from them with mlx-lm. A live chart shows when it learns and when it starts memorising.</li>
+      <li><strong>Compare</strong>Ask the same new question before and after, side by side.</li>
+      <li><strong>Install</strong>Merged, converted to GGUF, added to Ollama, and listed in Joshua's model menu.</li>
+    </ol>
+  </section>
+
+  <footer>
+    <span>Ask Joshua · from the people behind <a href="https://yattaphone.org">Yattaphone</a>, the phone you build yourself.</span>
+    <span>Version 2026.12.04.1.160 · Own your hardware. Own your data. Own your intelligence.</span>
+  </footer>
+</div>
