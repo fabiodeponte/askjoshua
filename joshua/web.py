@@ -1576,18 +1576,32 @@ class Looker:
         self.model = resolve(model, False)
 
     def json(self, prompt, schema, images=None):
-        msg = {"role": "user", "content": prompt, **({"images": [str(i) for i in images]} if images else {})}
-        r = ollama.chat(self.model, messages=[msg], format=schema, options={"temperature": 0, "num_ctx": ctx(self.model, prompt, "x" * 4000 * len(images or []))}, **think_mode(self.model, False))
-        return json.loads(split_think(r.message.content)[0])
+        return ask_json(self.model, prompt, schema, images)
 
 
 def vision_models():
     return [c for c in models() if "vision" in caps(resolve(c[1], False))]
 
 
-def ask_json(model, prompt, schema):
-    r = ollama.chat(model, messages=[{"role": "user", "content": prompt}], format=schema, options={"temperature": 0, "num_ctx": ctx(model, prompt)}, **think_mode(model, False))
-    return json.loads(split_think(r.message.content)[0])
+def ask_json(model, prompt, schema, images=None):
+    """A JSON answer. Some cloud models (Nemotron) ignore the format on long prompts and write prose, so the schema is also asked
+    for in words and the JSON is picked out of the text; num_predict stops a small model that loops inside a JSON string."""
+    if is_cloud(model):
+        prompt += "\n\nReply with JSON only, no other text, matching this JSON schema: " + json.dumps(schema)
+    msg = {"role": "user", "content": prompt, **({"images": [str(i) for i in images]} if images else {})}
+    for attempt in range(2):
+        r = ollama.chat(model, messages=[msg], format=schema, options={"temperature": 0, "num_predict": 3000, "num_ctx": ctx(model, prompt, "x" * 4000 * len(images or []))}, **think_mode(model, False))
+        text = split_think(r.message.content or "")[0]
+        try:
+            return json.loads(text)
+        except ValueError:
+            found = re.search(r"\{.*\}", text, re.S)
+            if found:
+                try:
+                    return json.loads(found.group(0))
+                except ValueError:
+                    pass
+    raise ValueError("The model didn't answer in JSON: " + text[:200])
 
 
 def relevant(text, words, limit=2500):
