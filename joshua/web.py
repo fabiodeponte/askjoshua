@@ -1590,7 +1590,7 @@ def ask_json(model, prompt, schema, images=None):
         prompt += "\n\nReply with JSON only, no other text, matching this JSON schema: " + json.dumps(schema)
     msg = {"role": "user", "content": prompt, **({"images": [str(i) for i in images]} if images else {})}
     for attempt in range(2):
-        r = ollama.chat(model, messages=[msg], format=schema, options={"temperature": 0, "num_predict": 3000, "num_ctx": ctx(model, prompt, "x" * 4000 * len(images or []))}, **think_mode(model, False))
+        r = ollama.chat(model, messages=[msg], format=schema, options={"temperature": 0.3 * attempt, "num_predict": 3000, "num_ctx": ctx(model, prompt, "x" * 4000 * len(images or []))}, **think_mode(model, False))
         text = split_think(r.message.content or "")[0]
         try:
             return json.loads(text)

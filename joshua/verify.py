@@ -353,7 +353,7 @@ def copy_move(image_path, out):
             cv2.line(img, tuple(map(int, a)), tuple(map(int, b)), (0, 0, 255), 1)
     cv2.imwrite(str(out), img)
     return finding("forensics", "Copied areas", f"{len(groups)} group(s) of identical details moved by the same distance: an area may have been copied to cover or repeat something. "
-                   "Repeating patterns (tiles, windows, fences) can cause this too: look at the lines.", "fake", [out], {"groups": len(groups)})
+                   "Repeating patterns (tiles, windows, fences) cause this too, and often do in city pictures: look at the lines before concluding.", "info", [out], {"groups": len(groups)})
 
 
 # ---------- 5. faces, one by one ----------
@@ -482,12 +482,14 @@ def look(llm, images, what, claim="", small=False):
           ("Possible ones: " + "; ".join(a["what"] for a in possible) + ". " if possible else "")
     if small and clear:
         txt += "On a picture this small, these may be compression, not generation."
-    findings = [finding("look", "Visual inconsistencies", txt, "fake" if clear and not small else "info", data=got)]
+    # a test on 30 settled cases: the vision model reported "clear anomalies" on 14 of 15 real photos, as often as on AI images, so they are leads, not evidence
+    findings = [finding("look", "Visual inconsistencies", txt + "Impressions of the vision model: worth a look, not evidence on their own.", "info", data=got)]
     plain = lambda v: not v or re.match(r"^\s*(no|none|nothing|normal|fits|plausible|possible|yes, plausible)\b", v, re.I)
     for key, title in (("behaviour", "Do people behave as they would?"), ("too_perfect", "Too perfect an event?"), ("makes_sense", "Does anything not make sense?"),
                        ("point_of_view", "Is the point of view possible?")):
         v = got.get(key, "")
-        odd = not plain(v) and not (key == "behaviour" and re.search(r"nothing odd|no unusual|react(s)? (normally|as expected)", v, re.I)) and not (key == "point_of_view" and re.search(r"\b(plausible|possible|likely)\b", v, re.I) and not re.search(r"\b(implausible|impossible|unlikely)\b", v, re.I))
+        # the point of view was flagged as often on real photos as on AI ones in the test: shown, but never counted as a sign of fake
+        odd = key != "point_of_view" and not plain(v) and not (key == "behaviour" and re.search(r"nothing odd|no unusual|react(s)? (normally|as expected)", v, re.I)) and not (key == "point_of_view" and re.search(r"\b(plausible|possible|likely)\b", v, re.I) and not re.search(r"\b(implausible|impossible|unlikely)\b", v, re.I))
         findings.append(finding("questions", title, v or "Nothing to note.", "fake" if odd else "info"))
     return findings, got
 
@@ -538,8 +540,40 @@ CLAIM = {"type": "object", "properties": {"event": {"type": "string"}, "place": 
          "required": ["event", "place", "date", "time", "people"]}
 
 
+MONTHS = {m: n for n, names in enumerate([("january", "gennaio", "janvier", "januar", "enero", "jan"), ("february", "febbraio", "février", "februar", "febrero", "feb"),
+            ("march", "marzo", "mars", "märz", "mar"), ("april", "aprile", "avril", "abril", "apr"), ("may", "maggio", "mai", "mayo"), ("june", "giugno", "juin", "juni", "junio", "jun"),
+            ("july", "luglio", "juillet", "juli", "julio", "jul"), ("august", "agosto", "août", "aug"), ("september", "settembre", "septembre", "septiembre", "sep", "sept"),
+            ("october", "ottobre", "octobre", "oktober", "octubre", "oct"), ("november", "novembre", "noviembre", "nov"), ("december", "dicembre", "décembre", "dezember", "diciembre", "dec")], 1) for m in names}
+
+
+def iso_day(text):
+    """'8 January 2025', 'January 8, 2025', '2025-01-08' or 'the evening of 6 gennaio 2021' as 2025-01-08; '' when there is no full date.
+    In the test the model wrote dates as in the claim, so the weather and sun checks never ran."""
+    text = (text or "").lower()
+    m = re.search(r"(\d{4})-(\d{1,2})-(\d{1,2})", text)
+    if m:
+        y, mo, d = map(int, m.groups())
+    else:
+        m = re.search(r"(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?([a-zéûä]+)\.?,?\s+(\d{4})", text) or re.search(r"([a-zéûä]+)\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})", text)
+        if not m:
+            return ""
+        a, b, y = m.groups()
+        d, month = (a, b) if a.isdigit() else (b, a)
+        if month not in MONTHS:
+            return ""
+        y, mo, d = int(y), MONTHS[month], int(d)
+    try:
+        return datetime.date(y, mo, d).isoformat()
+    except ValueError:
+        return ""
+
+
 def read_claim(llm, claim):
-    return llm.json(f"Extract from this claim about a photo or video what it says happened, where, when and who appears. Leave empty what it doesn't say.\nClaim: {claim}", CLAIM) if claim.strip() else {}
+    if not claim.strip():
+        return {}
+    got = llm.json(f"Extract from this claim about a photo or video what it says happened, where, when and who appears. Leave empty what it doesn't say.\nClaim: {claim}", CLAIM)
+    got["date"] = iso_day(got.get("date", "")) or iso_day(claim)
+    return got
 
 
 def geocode(place):
@@ -829,10 +863,12 @@ def online_check(llm, service, file, folder):
          "or is the result unclear? Quote its wording.")
     got = llm.json(q + ("\n\nThe first image is the picture being checked; the second is a screenshot of the result page: compare the result thumbnails with it, "
                         "and say which results show the same picture or the same scene, with their sites." if reverse else "") + "\n\nPage text:\n" + text, {"type": "object", "properties": {"result": {"type": "string", "enum": ["ai_detected", "not_detected", "unclear", "matches_found", "no_matches"]},
-                                                                                     "summary": {"type": "string"}}, "required": ["result", "summary"]},
+                                                                                     "other_story": {"type": "string", "enum": ["yes", "no", "unclear"], "description": "does the same picture appear elsewhere with a different place, date or story?"},
+                                                                                     "earliest": {"type": "string", "description": "the earliest date the same picture appears, YYYY-MM-DD, or empty"},
+                                                                                     "summary": {"type": "string"}}, "required": ["result", "other_story", "earliest", "summary"]},
                    [file, shot] if reverse and shot.exists() else None)
     weight = {"ai_detected": "fake"}.get(got.get("result"), "info")
-    if reverse and re.search(r"(different|other|older|earlier|20[01]\d)", got.get("summary", ""), re.I):
+    if reverse and got.get("other_story") == "yes":  # the word search used before marked "does not appear with a different place" as fake
         weight = "fake"
     note = "" if reverse else (" A missing watermark proves nothing: each checker only sees its own family of tools." if got.get("result") == "not_detected" else "")
     return finding("online", name, got.get("summary", "") + note, weight, [shot] if shot.exists() else [], got)
